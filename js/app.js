@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.2"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.3"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1195,8 +1195,8 @@ window.hideFilterOverlay = function() {
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 56));
-        if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 210));
+        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 92));
+        if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 230));
         if (snap === 'vol') return 0;
         return h;
     }
@@ -1225,6 +1225,8 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
+        updateListTouchAction();
+
         // De kaart-toggle heeft één functie: het sheet dichtklappen. Zonder
         // sheet open is hij zinloos en verdwijnt hij. Op desktop blijft hij
         // ongemoeid (daar is hij de scroll-naar-boven-knop).
@@ -1245,6 +1247,14 @@ window.hideFilterOverlay = function() {
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
         }
+
+        // De volle lijst begint altijd bovenaan. Anders sta je bij het
+        // openen van 'vol' al halverwege een lijst die nog naar boven
+        // moet, wat het terugvegen naar de kaart onnodig lastig maakt.
+        if (snap === 'vol' && listEl && listEl.scrollTop > 0) {
+            listEl.scrollTop = 0;
+        }
+        updateListTouchAction();
     }
 
     function isOpen() {
@@ -1278,6 +1288,17 @@ window.hideFilterOverlay = function() {
     let lastDelta = 0;
     let pointerId = null;
     let dragAllowed = false;
+
+    // Standaard neemt de browser het scrollen over (touch-action: pan-y) en
+    // volgt pointercancel, waardoor slepen niet werkt. Daarom staat de lijst
+    // op 'none' zolang er nog niets te scrollen valt: dan kunnen wij het sheet
+    // zelf slepen. Zodra de lijst wél gescrold is, mag de browser weer scrollen.
+    function updateListTouchAction() {
+        if (!listEl) return;
+        const scrollable = listEl.scrollHeight > listEl.clientHeight + 1;
+        const atBottom = listEl.scrollTop <= 0;
+        listEl.style.touchAction = (scrollable && !atBottom) ? 'pan-y' : 'none';
+    }
 
     function onPointerDown(e) {
         if (isDesktopView()) return;
@@ -1393,6 +1414,10 @@ window.hideFilterOverlay = function() {
     header.addEventListener('pointerdown', onPointerDown);
     // Vanaf de lijst alleen starten als de lijst bovenaan staat
     listEl.addEventListener('pointerdown', onPointerDown);
+    // De sleepregel van de lijst hangt af van de scrollpositie: zodra je
+    // naar beneden scrolt mag de browser het scrollen overnemen, en
+    // zodra je weer bovenaan bent slep jij het sheet zelf.
+    listEl.addEventListener('scroll', updateListTouchAction, { passive: true });
 
     if (collapseBtn) {
         collapseBtn.addEventListener('click', function (e) {
