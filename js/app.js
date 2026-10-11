@@ -1142,6 +1142,270 @@ window.hideFilterOverlay = function() {
 
 })();
 
+// [SECTION: MOBILE_BOTTOM_SHEET]
+// Mobiel bottom sheet (peek / half / vol / collapsed).
+// Desktop blijft ongewijzigd: daar is het sheet display:none.
+(function () {
+    if (window.SVR_MOBILE_SHEET_READY) return;
+    window.SVR_MOBILE_SHEET_READY = true;
+
+    const sheet = document.getElementById('mobile-sheet');
+    const backdrop = document.getElementById('sheet-backdrop');
+    const handle = document.getElementById('sheet-handle');
+    const header = document.getElementById('sheet-header');
+    const listEl = document.getElementById('sheet-list');
+    const titleEl = document.getElementById('sheet-title');
+    const collapseBtn = document.getElementById('sheet-collapse-btn');
+    const expandBtn = document.getElementById('sheet-expand-btn');
+
+    if (!sheet || !handle || !header || !listEl) {
+        console.warn('[SHEET] Elementen ontbreken, controller niet gestart.');
+        return;
+    }
+
+    const PEER_KEY = 'svrc_sheet_peek_shown';
+    const SNAP_ORDER = ['collapsed', 'peek', 'half', 'vol'];
+    const BACKDROP_SNAPS = ['half', 'vol'];
+
+    let state = 'collapsed';      // huidige snap
+    let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
+    let introShown = false;
+
+    // --- Meten van de snap-punten in px ---
+    // CSS gebruikt calc(100% - Xvh); wij rekenen hetzelfde na in JS,
+    // zodat tijdens het slepen exacte pixelwaarden nodig zijn.
+    function vh() {
+        return window.innerHeight;
+    }
+
+    function sheetHeight() {
+        return sheet.getBoundingClientRect().height || vh();
+    }
+
+    function translateFor(snap) {
+        const h = sheetHeight();
+        if (snap === 'collapsed') return h;
+        if (snap === 'peek') return Math.max(0, h - vh() * 0.30);
+        if (snap === 'half') return Math.max(0, h - vh() * 0.58);
+        if (snap === 'vol') return 0;
+        return h;
+    }
+
+    function snapOrderIndex(snap) {
+        return SNAP_ORDER.indexOf(snap);
+    }
+
+    // --- Toestand toepassen ---
+    function applySnap(snap, opts) {
+        const options = opts || {};
+        state = snap;
+
+        sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed', 'is-dragging');
+        sheet.classList.add('is-' + snap);
+        sheet.setAttribute('aria-hidden', snap === 'collapsed' ? 'true' : 'false');
+        sheet.style.transform = '';
+
+        if (snap !== 'collapsed') lastOpenSnap = snap;
+
+        const backdropOn = BACKDROP_SNAPS.indexOf(snap) !== -1;
+        if (backdrop) backdrop.classList.toggle('is-visible', backdropOn);
+
+        document.body.classList.toggle('sheet-collapsed', snap === 'collapsed');
+        document.body.classList.toggle('sheet-peek', snap === 'peek');
+        document.body.classList.toggle('sheet-half', snap === 'half');
+        document.body.classList.toggle('sheet-vol', snap === 'vol');
+
+        if (!options.silent) {
+            if (window.logDebug) logDebug('Sheet: ' + snap);
+        }
+    }
+
+    function isOpen() {
+        return state !== 'collapsed';
+    }
+
+    function open(snap) {
+        if (isDesktopView()) return;
+        const target = snap || lastOpenSnap || 'peek';
+        applySnap(target);
+
+        if (!introShown && state !== 'collapsed') {
+            introShown = localStorage.getItem(PEER_KEY) === '1';
+            if (!introShown) {
+                sheet.classList.add('is-intro');
+                localStorage.setItem(PEER_KEY, '1');
+                setTimeout(function () { sheet.classList.remove('is-intro'); }, 1200);
+            }
+        }
+    }
+
+    function collapse() {
+        applySnap('collapsed');
+    }
+
+    function toggle() {
+        if (isOpen()) collapse();
+        else open();
+    }
+
+    function setTitle(text) {
+        if (titleEl && text != null) titleEl.textContent = text;
+    }
+
+    // --- Slepen (pointer events, werkt voor touch én muis) ---
+    let dragging = false;
+    let startY = 0;
+    let startTranslate = 0;
+    let currentTranslate = 0;
+    let lastDelta = 0;
+    let pointerId = null;
+    let dragAllowed = false;
+
+    function onPointerDown(e) {
+        if (isDesktopView()) return;
+        // Alleen primaire knop/touch; rechtermuis etc. negeren
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        // Niet starten vanaf de knoppen in de header
+        if (e.target.closest && e.target.closest('.sheet-btn')) return;
+
+        const fromList = !!(e.target.closest && e.target.closest('#sheet-list'));
+
+        // Vanaf de lijst geldt: alleen slepen als de lijst bovenaan staat.
+        // Anders scrolt de lijst zelf en kaapt de browser de beweging af
+        // (touch-action: pan-y), waarna pointercancel volgt.
+        dragAllowed = !fromList || listEl.scrollTop <= 0;
+        if (!dragAllowed) return;
+
+        dragging = false;
+        startY = e.clientY;
+        lastDelta = 0;
+        pointerId = e.pointerId;
+        startTranslate = translateFor(state);
+        currentTranslate = startTranslate;
+
+        window.addEventListener('pointermove', onPointerMove, { passive: false });
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerUp);
+    }
+
+    function canStartDrag() {
+        return dragAllowed;
+    }
+
+    function onPointerMove(e) {
+        if (pointerId !== null && e.pointerId !== pointerId) return;
+
+        const dy = e.clientY - startY;
+        lastDelta = dy;
+
+        if (!dragging) {
+            if (Math.abs(dy) < 4) return;          // drempel: pas na 4px starten
+            if (!canStartDrag()) return;            // lijst mag zelf scrollen
+            dragging = true;
+            sheet.classList.add('is-dragging');
+            try { sheet.setPointerCapture(pointerId); } catch (err) { /* noop */ }
+        }
+
+        if (e.cancelable) e.preventDefault();
+
+        const h = sheetHeight();
+        let next = startTranslate + dy;
+        // Niet verder dan volledig open of volledig dicht
+        next = Math.max(0, Math.min(h, next));
+        currentTranslate = next;
+        sheet.style.transform = 'translateY(' + next + 'px)';
+    }
+
+    function snapFromTranslate(translate) {
+        const h = sheetHeight();
+        if (h <= 0) return 'peek';
+
+        const p = 1 - translate / h; // 0 = helemaal dicht, 1 = helemaal open
+
+        // Snelle flick neemt de richting over
+        if (Math.abs(lastDelta) > 40) {
+            if (lastDelta < 0) return 'vol';
+            return state === 'vol' ? 'peek' : 'collapsed';
+        }
+
+        if (p < 0.12) return 'collapsed';
+        if (p < 0.42) return 'peek';
+        if (p < 0.76) return 'half';
+        return 'vol';
+    }
+
+    function onPointerUp(e) {
+        if (pointerId !== null && e.pointerId !== pointerId) return;
+
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+
+        if (!dragging) {
+            pointerId = null;
+            return;
+        }
+
+        dragging = false;
+        sheet.classList.remove('is-dragging');
+        try { sheet.releasePointerCapture(pointerId); } catch (err) { /* noop */ }
+        pointerId = null;
+
+        applySnap(snapFromTranslate(currentTranslate));
+    }
+
+    handle.addEventListener('pointerdown', onPointerDown);
+    header.addEventListener('pointerdown', onPointerDown);
+    // Vanaf de lijst alleen starten als de lijst bovenaan staat
+    listEl.addEventListener('pointerdown', onPointerDown);
+
+    if (collapseBtn) {
+        collapseBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            collapse();
+        });
+    }
+    if (expandBtn) {
+        expandBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const i = snapOrderIndex(state);
+            if (i < 0 || i >= SNAP_ORDER.length - 2) open('vol');
+            else open(SNAP_ORDER[i + 1]);
+        });
+    }
+    if (backdrop) {
+        backdrop.addEventListener('click', function () { collapse(); });
+    }
+
+    // Bij schermrotatie opnieuw meten; houd de huidige snap.
+    window.addEventListener('resize', function () {
+        if (isDesktopView()) {
+            // Naar desktop gewisseld: sheet netjes opruimen
+            if (isOpen()) applySnap('collapsed');
+            document.body.classList.remove('sheet-collapsed', 'sheet-peek', 'sheet-half', 'sheet-vol');
+            return;
+        }
+        sheet.style.transform = '';
+    });
+
+    // Start ingeklapt op desktop, op peek op mobiel.
+    applySnap('collapsed', { silent: true });
+    if (!isDesktopView()) applySnap('peek', { silent: true });
+
+    // Publieke API voor de rest van de app
+    window.mobileSheet = {
+        open: open,
+        collapse: collapse,
+        toggle: toggle,
+        setTitle: setTitle,
+        applySnap: applySnap,
+        isOpen: isOpen,
+        getState: function () { return state; },
+        isIntroShown: function () { return introShown; },
+        setIntroShown: function (v) { introShown = !!v; }
+    };
+})();
+
 // --- MAP & CORE LOGIC ---
 let isListView = false;
 let isSearching = false;
