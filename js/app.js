@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.1"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.2"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1163,17 +1163,15 @@ window.hideFilterOverlay = function() {
         return;
     }
 
-    const PEER_KEY = 'svrc_sheet_peek_shown';
     const SNAP_ORDER = ['collapsed', 'peek', 'half', 'vol'];
     const BACKDROP_SNAPS = ['half', 'vol'];
 
     let state = 'collapsed';      // huidige snap
     let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
-    let introShown = false;
 
     // --- Meten van de snap-punten in px ---
-    // CSS gebruikt calc(100% - Xvh); wij rekenen hetzelfde na in JS,
-    // zodat tijdens het slepen exacte pixelwaarden nodig zijn.
+    // De hoogtes staan als CSS-variabelen. JS leest ze uit in plaats van
+    // ze te herhalen, zodat CSS en JS nooit uit elkaar kunnen lopen.
     function vh() {
         return window.innerHeight;
     }
@@ -1182,11 +1180,23 @@ window.hideFilterOverlay = function() {
         return sheet.getBoundingClientRect().height || vh();
     }
 
+    // --sheet-peek / --sheet-half / --sheet-full staan op :root.
+    function cssPx(name, fallbackPx) {
+        const raw = getComputedStyle(document.documentElement)
+            .getPropertyValue(name).trim();
+        if (!raw) return fallbackPx;
+        if (raw.endsWith('px')) return parseFloat(raw);
+        if (raw.endsWith('vh')) return (parseFloat(raw) / 100) * vh();
+        if (raw.endsWith('dvh')) return (parseFloat(raw) / 100) * vh();
+        const n = parseFloat(raw);
+        return isNaN(n) ? fallbackPx : n;
+    }
+
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - vh() * 0.30);
-        if (snap === 'half') return Math.max(0, h - vh() * 0.58);
+        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 56));
+        if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 210));
         if (snap === 'vol') return 0;
         return h;
     }
@@ -1223,7 +1233,12 @@ window.hideFilterOverlay = function() {
             if (snap === 'collapsed') {
                 $toggle.removeClass('visible').hide();
             } else {
-                $toggle.show().find('i').attr('class', 'fas fa-chevron-down');
+                // Ook bij de balkstand zichtbaar: dat is juist de stand
+                // waarin je hem nodig hebt om de lijst weer te openen.
+                // Het icoon toont altijd de volgende stap die je zelf
+                // zou maken: omhoog vanaf de balk, omlaag vanaf de lijst.
+                const icon = (snap === 'peek') ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
+                $toggle.show().find('i').attr('class', icon);
             }
         }
 
@@ -1240,15 +1255,6 @@ window.hideFilterOverlay = function() {
         if (isDesktopView()) return;
         const target = snap || lastOpenSnap || 'peek';
         applySnap(target);
-
-        if (!introShown && state !== 'collapsed') {
-            introShown = localStorage.getItem(PEER_KEY) === '1';
-            if (!introShown) {
-                sheet.classList.add('is-intro');
-                localStorage.setItem(PEER_KEY, '1');
-                setTimeout(function () { sheet.classList.remove('is-intro'); }, 1200);
-            }
-        }
     }
 
     function collapse() {
@@ -1332,17 +1338,34 @@ window.hideFilterOverlay = function() {
         const h = sheetHeight();
         if (h <= 0) return 'peek';
 
-        const p = 1 - translate / h; // 0 = helemaal dicht, 1 = helemaal open
+        // Drempels liggen midden tussen de opeenvolgende standen, niet op
+        // vaste percentages van het scherm. Anders spring je door de korte
+        // balkstand heen, want die is nauwelijks 6% van het scherm hoog.
+        const tCollapsed = translateFor('collapsed');
+        const tPeek = translateFor('peek');
+        const tHalf = translateFor('half');
+        const tVol = translateFor('vol');
 
-        // Snelle flick neemt de richting over
+        const midCollapsedPeek = (tCollapsed + tPeek) / 2;
+        const midPeekHalf = (tPeek + tHalf) / 2;
+        const midHalfVol = (tHalf + tVol) / 2;
+
+        // Een snelle veeg verplaatst precies één stand, zoals bij Komoot:
+        // omhoog één niveau verder, omlaag één niveau terug. Zo komt een
+        // stevige veeg nooit ineens op de volle lijst of helemaal dicht
+        // uit, maar volgt hij altijd de vinger.
         if (Math.abs(lastDelta) > 40) {
-            if (lastDelta < 0) return 'vol';
-            return state === 'vol' ? 'peek' : 'collapsed';
+            const order = ['collapsed', 'peek', 'half', 'vol'];
+            const current = order.indexOf(state);
+            if (lastDelta < 0) {
+                return order[Math.min(order.length - 1, current + 1)];
+            }
+            return order[Math.max(0, current - 1)];
         }
 
-        if (p < 0.12) return 'collapsed';
-        if (p < 0.42) return 'peek';
-        if (p < 0.76) return 'half';
+        if (translate >= midCollapsedPeek) return 'collapsed';
+        if (translate >= midPeekHalf) return 'peek';
+        if (translate >= midHalfVol) return 'half';
         return 'vol';
     }
 
@@ -1412,9 +1435,7 @@ window.hideFilterOverlay = function() {
         setTitle: setTitle,
         applySnap: applySnap,
         isOpen: isOpen,
-        getState: function () { return state; },
-        isIntroShown: function () { return introShown; },
-        setIntroShown: function (v) { introShown = !!v; }
+        getState: function () { return state; }
     };
 })();
 
@@ -1870,7 +1891,6 @@ function applyState(state) {
             isListView = true;
             if (!isDesktop) {
                 // Sheet toont de lijst; de kaart blijft erboven staan
-                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 $('#scroll_top_btn').addClass('visible').show();
                 setTimeout(() => { if (map) map.invalidateSize(); }, 100);
             }
@@ -1883,7 +1903,6 @@ function applyState(state) {
             isListView = false;
             if (!isDesktop) {
                 $('#map-container').show();
-                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 setTimeout(() => {
                     map.invalidateSize();
                     if (window.lastMapBounds) {
@@ -1909,7 +1928,6 @@ function applyState(state) {
             isListView = false;
             if (!isDesktop) {
                 $('#map-container').show();
-                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 if (window.mobileSheet) window.mobileSheet.collapse();
                 setTimeout(() => map.invalidateSize(), 100);
             }
@@ -2194,7 +2212,6 @@ window.onpopstate = (e) => {
         if (!panelOpen) {
             window.mobileSheet.collapse();
             isListView = false;
-            $('#toggleView i').attr('class', 'fas fa-chevron-down');
             // De state waar we nu op staan blijft geldig; niets terugpushen.
             return;
         }
@@ -2374,6 +2391,12 @@ $('#toggleView').on('click', () => {
         window.mobileSheet.collapse();
         isListView = false;
         history.pushState({ view: 'map' }, "");
+    } else {
+        // Vanuit helemaal dicht: open de lijst tot de tussenstand, zodat
+        // je meteen één camping ziet zonder het hele scherm te vullen.
+        window.mobileSheet.open('half');
+        isListView = true;
+        history.pushState({ view: 'list' }, "");
     }
 });
 

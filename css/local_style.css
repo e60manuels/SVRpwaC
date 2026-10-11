@@ -1067,9 +1067,11 @@
    ============================================================ */
 
 :root {
-    --sheet-peek: 30vh;
-    --sheet-half: 58vh;
-    --sheet-full: 92vh;
+    /* Drie niveaus, Komoot-achtig: een kale balk, een tussenstand die
+       precies één camping laat zien, en de volle lijst. */
+    --sheet-peek: 56px;
+    --sheet-half: 210px;
+    --sheet-full: 90vh;
     --sheet-z: 900;
     --sheet-backdrop-z: 850;
 }
@@ -1114,16 +1116,9 @@
         pointer-events: none;
     }
 
-    /* Eenmaalige intro-animatie: sheet kijkt even omhoog (peek -> half -> peek) */
-    #mobile-sheet.is-intro {
-        animation: sheet-intro 1.1s ease-in-out;
-    }
-    @keyframes sheet-intro {
-        0%   { transform: translateY(calc(100% - var(--sheet-peek))); }
-        35%  { transform: translateY(calc(100% - var(--sheet-half))); }
-        65%  { transform: translateY(calc(100% - var(--sheet-half))); }
-        100% { transform: translateY(calc(100% - var(--sheet-peek))); }
-    }
+    /* Eenmalige intro-animatie is bewust verwijderd: bij een balk van 56px
+   is een zwaai nogal misplaatst. Het sheet nodigt nu alleen uit om omhoog
+   te vegen, net als bij Komoot. */
 
     #mobile-sheet:not(.is-collapsed) { visibility: visible; }
 
@@ -1134,6 +1129,43 @@
         background: #cfcfcf;
         margin: 8px auto 2px;
         flex: none;
+    }
+
+    /* In de balkstand is het sheet verder leeg: alleen de handle zichtbaar.
+       De header en de lijst verdwijnen, zodat het sheet een uitnodiging
+       blijft om omhoog te vegen in plaats van een halve lijst te tonen. */
+    #mobile-sheet.is-peek .mobile-sheet-header,
+    #mobile-sheet.is-peek .mobile-sheet-content {
+        opacity: 0;
+        pointer-events: none;
+    }
+    #mobile-sheet.is-peek {
+        border-radius: 14px 14px 0 0;
+        box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
+    }
+    /* Handgreep alleen: vul de balk exact, geen dode marge erboven of onder */
+    #mobile-sheet.is-peek .mobile-sheet-handle {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        position: relative;
+    }
+    #mobile-sheet.is-peek .mobile-sheet-handle::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 44px;
+        height: 5px;
+        border-radius: 3px;
+        background: #c4c4c4;
+    }
+
+    .mobile-sheet-header,
+    .mobile-sheet-content {
+        transition: opacity 0.18s ease;
     }
 
     .mobile-sheet-header {
@@ -1216,7 +1248,9 @@
         visibility: visible;
     }
 
-    /* Actieknoppen moeten boven het sheet blijven staan */
+    /* Actieknoppen blijven boven het sheet staan en schuiven mee mee.
+       Bij half/vol staan ze boven het sheet, want dat is nog steeds
+       een partiële weergave: je moet de kaart ernaartoe kunnen vegen. */
     .map-actions-stack {
         z-index: 2000;
         bottom: calc(var(--sheet-peek) + 12px);
@@ -1225,8 +1259,10 @@
     body.sheet-collapsed .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));
     }
-    body.sheet-half .map-actions-stack,
+    body.sheet-half .map-actions-stack {
+        bottom: calc(var(--sheet-half) + 12px);
+    }
     body.sheet-vol .map-actions-stack {
-        bottom: calc(20px + var(--safe-area-inset-bottom));
+        bottom: calc(var(--sheet-full) + 12px);
     }
 }
