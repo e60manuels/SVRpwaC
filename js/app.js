@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.10"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.11"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1210,17 +1210,11 @@ window.hideFilterOverlay = function() {
         return sheet.getBoundingClientRect().height || vh();
     }
 
-    // De hoogtes van het volledig openstaande sheet en van de halve stand
-    // worden aan het ELEMENT gemeten in plaats van aan de CSS-variabele.
-    // Die variabele bevat een calc() die JS niet betrouwbaar kan uitrekenen,
-    // en verandert bovendien zodra de header met actieve filters groeit.
-    function fullSheetHeight() {
-        const headerEl = document.querySelector('.svr-header');
-        const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
-        return Math.max(0, vh() - headerH);
-    }
+    // sheetHeight() meet het element zelf. Het sheet loopt van
+    // top: var(--header-height) tot bottom: 0, dus die hoogte is per definitie
+    // de ruimte onder de header en volgt die automatisch.
 
-    // --sheet-half staat als px in de CSS en is dus wel uit te lezen.
+    // --sheet-half en --sheet-peek staan als px in de CSS.
     function halfHeight() {
         const raw = getComputedStyle(document.documentElement)
             .getPropertyValue('--sheet-half').trim();

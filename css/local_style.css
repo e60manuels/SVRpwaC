@@ -1080,11 +1080,9 @@
        volle lijst. */
     --sheet-peek: 74px;
     --sheet-half: 230px;
-    /* Het volledig openstaande sheet vult exact de ruimte onder de header,
-       zodat het bovenaan strak tegen de header aansluit. Een losse 90vh
-       liet bovenin een gat dat onder de header terechtkwam zodra de header
-       met actieve filters groeide. */
-    --sheet-full: calc(100vh - var(--header-height));
+    /* Er is bewust geen --sheet-full: het sheet heeft height:auto en loopt
+       van top: var(--header-height) tot bottom: 0. Zo volgt het de header
+       automatisch en kan de hoogte niet uitlopen op een oude waarde. */
     --sheet-z: 900;
     --sheet-backdrop-z: 850;
 }
@@ -1102,15 +1100,19 @@
         position: fixed;
         left: 0;
         right: 0;
+        /* Het sheet volgt de header via zijn bovenrand in plaats van via een
+           berekende hoogte. Zo sluit het altijd exact aan, ook wanneer de
+           header groeit door een filter of een statusbalk: er is geen
+           aftrekking meer die op een oude waarde kan uitlopen. */
+        top: var(--header-height);
         bottom: 0;
-        height: var(--sheet-full);
-        max-height: calc(100vh - var(--header-height));
+        height: auto;
         background: #fff;
         border-radius: 16px 16px 0 0;
         box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.18);
         z-index: var(--sheet-z);
         transform: translateY(calc(100% - var(--sheet-peek)));
-        transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+        transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), top 0.3s ease;
         will-change: transform;
         overscroll-behavior: contain;
         visibility: hidden;
@@ -1131,7 +1133,7 @@
 
     #mobile-sheet.is-peek { transform: translateY(calc(100% - var(--sheet-peek))); }
     #mobile-sheet.is-half { transform: translateY(calc(100% - var(--sheet-half))); }
-    #mobile-sheet.is-vol  { transform: translateY(calc(100% - var(--sheet-full))); }
+    #mobile-sheet.is-vol  { transform: translateY(0); }
     #mobile-sheet.is-collapsed {
         transform: translateY(100%);
         pointer-events: none;
