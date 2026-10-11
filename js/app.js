@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.5"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.6"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1195,7 +1195,7 @@ window.hideFilterOverlay = function() {
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 78));
+        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 74));
         if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 230));
         if (snap === 'vol') return 0;
         return h;
@@ -1226,23 +1226,6 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
         updateListTouchAction();
-
-        // De kaart-toggle heeft één functie: het sheet dichtklappen. Zonder
-        // sheet open is hij zinloos en verdwijnt hij. Op desktop blijft hij
-        // ongemoeid (daar is hij de scroll-naar-boven-knop).
-        if (typeof window.jQuery === 'function' && !isDesktopView()) {
-            const $toggle = window.jQuery('#toggleView');
-            if (snap === 'collapsed') {
-                $toggle.removeClass('visible').hide();
-            } else {
-                // Ook bij de balkstand zichtbaar: dat is juist de stand
-                // waarin je hem nodig hebt om de lijst weer te openen.
-                // Het icoon toont altijd de volgende stap die je zelf
-                // zou maken: omhoog vanaf de balk, omlaag vanaf de lijst.
-                const icon = (snap === 'peek') ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
-                $toggle.show().find('i').attr('class', icon);
-            }
-        }
 
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
@@ -2412,34 +2395,11 @@ window.onpopstate = (e) => {
     }
 };
 
-// Toggle knop:
-// - Desktop: scroll-to-top voor lijst (wordt zichtbaar bij scrollen)
-// - Mobile: toggelt het bottom sheet (kaart blijft altijd zichtbaar)
+// Toggle knop bestaat alleen nog op desktop, waar hij scroll-naar-boven doet.
+// Op mobiel is hij verwijderd: vegen regelt het sheet in beide richtingen.
 $('#toggleView').on('click', () => {
-    const isDesktop = isDesktopView();
-
-    if (isDesktop) {
-        // Desktop: scroll naar boven
-        $('#list-container').animate({ scrollTop: 0 }, 400);
-        return;
-    }
-
-    if (!window.mobileSheet) return;
-
-    // Mobiel: escape-achtige actie. Eén tik klapt het sheet helemaal dicht,
-    // zodat de kaart het volledige scherm krijgt. Hij toggelt niet meer
-    // tussen kaart en lijst: de kaart staat er immers altijd al.
-    if (window.mobileSheet.isOpen()) {
-        window.mobileSheet.collapse();
-        isListView = false;
-        history.pushState({ view: 'map' }, "");
-    } else {
-        // Vanuit helemaal dicht: open de lijst tot de tussenstand, zodat
-        // je meteen één camping ziet zonder het hele scherm te vullen.
-        window.mobileSheet.open('half');
-        isListView = true;
-        history.pushState({ view: 'list' }, "");
-    }
+    if (!isDesktopView()) return;
+    $('#list-container').animate({ scrollTop: 0 }, 400);
 });
 
 // Helper function to set desktop view mode
