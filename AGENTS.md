@@ -12,19 +12,50 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
+## Status (bijgewerkt t/m v1.7.11)
+
+**Klaar en op het toestel getest**
+
+- Bottom sheet met drie niveaus, Komoot-achtig: balk (74px, handgreep + aantal campings), tussenstand (230px, één camping), volledige lijst.
+- Vegen regelt beide richtingen; een snelle veeg verplaatst precies één stand.
+- Scrollen werkt in de volle lijst; vegen omlaag vanaf de bovenkant neemt het sheet over.
+- Het sheet volgt de header via `top: var(--header-height)` en `height: auto`, dus het sluit altijd aan.
+- Detailpagina, filter- en favorieten-overlay staan boven het sheet; de backknop sluit eerst het sheet.
+- Filteren houdt de zoekopdracht aan i.p.v. het veld te wissen (afwijking t.o.v. B en de andere varianten).
+- `#list-container` wordt op mobiel niet meer gebruikt; `renderResults` vult `#sheet-list`.
+
+**Nog te doen**
+
+- **Fase 4** — de lijst filteren op het zichtbare kaartgebied bij `map.on('moveend')`, ~350ms debounce, sorteren op afstand tot het kaartmidden. Nu toont de lijst alle campings ongeacht het kaartgebied.
+- **Fase 5** — marker-tap op mobiel: sheet naar 'half', camping in de lijst oplichten en naartoe scrollen (`data-camping-id` staat al op de kaartjes). Desktop houdt de popup.
+
+**Ongetest gebleven** (alleen statisch gecontroleerd, geen browser beschikbaar)
+
+- Scrollsoepelheid bij een lange lijst op een echt toestel.
+- Of de kaart verspringt bij het openen van het sheet.
+- Veilige randen op een iPhone.
+
+**Let op bij het testen**
+
+1. `python -m http.server 8001 --bind 0.0.0.0` — niet `--bind localhost`, want de usb-tunnel komt op het IPv4-loopback binnen. Met `localhost` luistert de server alleen op IPv6 en werkt de telefoon niet.
+2. `adb reverse tcp:8001 tcp:8001` bij elke keer dat de telefoon opnieuw aansluit.
+3. De service worker serveert cache-first: na een wijziging altijd `\.\tools\bump-version.ps1 -Bump patch` draaien, anders zie je je eigen wijzigingen niet.
+4. Start je de server opnieuw, controleer dan of er nog een python-proces draait — anders bindt de nieuwe op een bezette poort.
+
 ### Architectuur
 - Statische PWA, geen build-stap, vanilla JS (jQuery voor een deel van de DOM)
 - Leaflet 1.9.4 + Leaflet.markercluster
 - Backend: `https://svr-backend.e60-manuels.workers.dev`
-- Desktop split-screen: kaart links (60%), lijst/detail/filter rechts (40%); breakpoint 768px
-- Mobiel: fullscreen overlays voor detail/filter/favorieten, toggle tussen kaart en lijst
+- Desktop split-screen: kaart links (60%), lijst/detail/filter rechts (40%); `isDesktopView()` = breedte ≥1024 én liggend
+- Mobiel: kaart altijd zichtbaar, lijst in het bottom sheet (`#mobile-sheet` / `#sheet-list`); overlays voor detail/filter/favorieten
+- Z-index-ondergrond mobiel: header 1000, actieknoppen 2000, sheet 900, backdrop 850, overlays 9995, install-banner 9999
 
 ---
 
 ## Building and Running
 
 ```bash
-python -m http.server 8001      # of: npx serve . / php -S localhost:8001
+python -m http.server 8001 --bind 0.0.0.0   # 0.0.0.0 is nodig voor de usb-tunnel
 ```
 
 Open daarna `http://localhost:8001`.
@@ -73,6 +104,39 @@ De versie staat op **meerdere plekken** en moet overal gelijk omhoog:
 - localStorage-namespace: `svrc_*` (favorites, help, install-banner, campsite-cache)
 - Cache-strategie: app-shell network-first met cache-fallback; statische assets cache-first met `ignoreSearch`; API network-only
 - Controleer na edits: `node --check js/app.js js/config.js js/pwa_install.js sw.js`
+
+---
+
+## Bottom sheet (mobiel)
+
+Alles staat in één IIFE: `// [SECTION: MOBILE_BOTTOM_SHEET]` in `js/app.js`, direct na de INITIALIZATION-sectie. Publieke API via `window.mobileSheet`.
+
+**Markup** (`index.html`): `#sheet-backdrop`, `#mobile-sheet` (handle, header met titel, `#sheet-list`).
+
+**Niveaus** (CSS-variabelen op `:root`, alleen binnen `@media (max-width: 1023px), (orientation: portrait)`):
+
+| Stand | Hoogte | Inhoud |
+| --- | --- | --- |
+| `is-collapsed` | 0 | niets; de kaart vult het scherm |
+| `is-peek` | `--sheet-peek` (74px) | handgreep + titel met aantal campings |
+| `is-half` | `--sheet-half` (230px) | titel + één camping |
+| `is-vol` | `top` tot `bottom: 0` | de volle lijst |
+
+Het sheet heeft **geen `--sheet-full`**: `height: auto` met `top: var(--header-height)` en `bottom: 0`. Zo volgt het de header automatisch en kan de hoogte niet uitlopen op een oude waarde.
+
+**Belangrijke valkuilen die al een keer hebben opgeleverd:**
+
+- `touch-action: none` mag **niet** op `#mobile-sheet` staan, want die geldt voor alle descendants en blokkeert dan het scrollen van de lijst. Alleen op `.mobile-sheet-handle` en `.mobile-sheet-header`.
+- `touch-action` wordt bij het begin van een gebaar vastgelegd en kan niet per richting verschillen. De lijst staat daarom altijd op `pan-y` bij `vol`; een `touchmove`-listener met `preventDefault` neemt het scrollen over wanneer de lijst bovenaan staat en je omlaag veegt.
+- De drempels waarmee `snapFromTranslate` een stand kiest liggen **midden tussen de opeenvolgende standen**, berekend in pixels. Vaste percentages van het scherm werken niet: de balk is nauwelijks 6% van het scherm hoog en je schiet er doorheen.
+- De header heeft een **vaste** hoogte (60px, of 96px met chipsbalk, plus de statusbalk). Een hoogte uit de inhoud (`min-height`) laat een gat onder het zoekveld ontstaan.
+- `window.syncHeaderHeight()` zet de CSS-variabele `--header-height` **niet**; dat zou een lus geven. De functie hertekent alleen de kaart en meet het sheet opnieuw.
+
+**Gedragingen die je niet per ongeluk mag terugdraaien:**
+
+- Het sheet opent zichzelf op 'peek' zodra er resultaten zijn (in `renderResults`), behalve als er een paneel open staat.
+- De eerste back-druk sluit alleen het sheet; pas de volgende navigeert verder (`onpopstate`).
+- De zoekknop `#toggleView` bestaat niet meer op mobiel; hij is uit de stapel verwijderd en de klik-handler is desktop-only.
 
 ---
 
