@@ -41,6 +41,21 @@ Open daarna `http://localhost:8001`.
 
 ## Versioning (bij elke wijziging synchroniseren)
 
+**Gebruik het script, verander de versie niet met de hand:**
+
+```powershell
+.\tools\bump-version.ps1 -Bump patch   # 1.7.1 -> 1.7.2
+.\tools\bump-version.ps1 -Bump minor   # 1.7.1 -> 1.8.0
+.\tools\bump-version.ps1 -To 1.7.1     # expliciet
+```
+
+Het script raakt alle plekken hieronder en controleert daarna of er restanten
+van de oude versie overblijven. **Dit is niet vrijblijvend:** de service worker
+serveert de app-shell cache-first en herkent een nieuw script alleen aan een
+verhoogde `CACHE_NAME`. Zonder versiebump blijft de oude `js/app.js` uit de
+cache geserveerd en zie je je eigen wijzigingen niet, ook niet na een hard
+reload of het wissen van sitegegevens.
+
 De versie staat op **meerdere plekken** en moet overal gelijk omhoog:
 
 | Bestand | Plek |
