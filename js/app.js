@@ -1834,22 +1834,33 @@ function applyState(state) {
 
     // On desktop, don't hide containers - let CSS handle visibility via body classes
     if (!isDesktop) {
-        // Hide main containers (mobile only)
-        $('#map-container').hide();
+        // Mobiel: de kaart blijft ALTIJD zichtbaar. De lijst zit in het
+        // bottom sheet, dus #list-container wordt hier niet meer getoond.
+        $('#map-container').show();
         $('#list-container').hide();
 
         // Reset button visibility
         $('#locateBtn').hide();
         $('#scroll_top_btn').removeClass('visible').hide();
+
+        if (window.mobileSheet) {
+            if (state.view === 'list') {
+                window.mobileSheet.open('peek');
+            } else {
+                // 'map', 'detail' of onbekend: sheet dicht, kaart volledig zichtbaar
+                window.mobileSheet.collapse();
+            }
+        }
     }
 
     switch (state.view) {
         case 'list':
             isListView = true;
             if (!isDesktop) {
-                $('#list-container').show();
+                // Sheet toont de lijst; de kaart blijft erboven staan
                 $('#toggleView i').attr('class', 'fas fa-map');
                 $('#scroll_top_btn').addClass('visible').show();
+                setTimeout(() => { if (map) map.invalidateSize(); }, 100);
             }
             // Desktop: hide toggle button (will show on scroll)
             if (isDesktop) {
@@ -1879,6 +1890,7 @@ function applyState(state) {
             isListView = false;
             if (!isDesktop) {
                 $('#detail-container').show(); // Ensure visible, but showSVRDetailPage handles the 'open' class
+                if (window.mobileSheet) window.mobileSheet.collapse();
             }
             break;
         default:
@@ -1886,6 +1898,7 @@ function applyState(state) {
             if (!isDesktop) {
                 $('#map-container').show();
                 $('#toggleView i').attr('class', 'fas fa-list');
+                if (window.mobileSheet) window.mobileSheet.collapse();
                 setTimeout(() => map.invalidateSize(), 100);
             }
             // Desktop: hide toggle button (will show on scroll)
@@ -1919,8 +1932,28 @@ $('#list-container').on('scroll', function() {
 });
 
 $('#scroll_top_btn').on('click', function() {
+    if (!isDesktopView() && window.mobileSheet) {
+        // Mobiel: scrol de sheet-lijst terug naar boven
+        const sheetList = document.getElementById('sheet-list');
+        if (sheetList) sheetList.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
     $('#list-container').animate({ scrollTop: 0 }, 400);
 });
+
+// Mobiel: dezelfde scroll-naar-bovenknop bedienen vanaf de sheet-lijst.
+(function () {
+    const sheetList = document.getElementById('sheet-list');
+    if (!sheetList) return;
+    sheetList.addEventListener('scroll', function () {
+        if (isDesktopView()) return;
+        if (sheetList.scrollTop > 300) {
+            $('#scroll_top_btn').addClass('visible').show();
+        } else {
+            $('#scroll_top_btn').removeClass('visible').hide();
+        }
+    }, { passive: true });
+})();
 
 // Function to handle showing the detail page with context-aware positioning
 // source: 'map' (clicked from map marker) or 'list' (clicked from list card) or 'auto' (detect)
@@ -2019,6 +2052,12 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
         }
         renderDetail(objectId);
         return; // Vroeg terugkeren, rest van de functie is mobile-only
+    }
+
+    // Mobiel: klap het bottom sheet dicht zodat de detailpagina de ruimte krijgt.
+    // Bij sluiten van de detail herstelt onpopstate de lijst weer.
+    if (!isDesktop && window.mobileSheet) {
+        window.mobileSheet.collapse();
     }
 
     // CRITICAL FIX: Explicitly remove transform property and force reflow
@@ -2133,6 +2172,21 @@ window.onpopstate = (e) => {
     const backdrop = document.getElementById('svr-filter-backdrop');
     const splashScreen = document.getElementById('detail-splash');
     const filterOverlay = document.getElementById('svr-filter-overlay');
+
+    // ---- Mobiel: eerste back drukt eerst het bottom sheet dicht ----
+    // Alleen als er geen detail/filter/favorieten open is. Zo raakt een
+    // gebruiker bij het sluiten van het sheet nooit onbedoeld de app uit.
+    if (!isDesktopView() && window.mobileSheet && window.mobileSheet.isOpen()) {
+        const v = e.state && e.state.view;
+        const panelOpen = (v === 'detail' || v === 'filters' || v === 'favorites');
+        if (!panelOpen) {
+            window.mobileSheet.collapse();
+            isListView = false;
+            $('#toggleView i').attr('class', 'fas fa-list');
+            // De state waar we nu op staan blijft geldig; niets terugpushen.
+            return;
+        }
+    }
 
     // ---- Android back-exit bevestiging (alleen mobiel + niet-geïnstalleerd) ----
     // Een 'laatste' back-press (binnen de app niets meer om terug te keren,
@@ -2289,15 +2343,22 @@ window.onpopstate = (e) => {
 
 // Toggle knop:
 // - Desktop: scroll-to-top voor lijst (wordt zichtbaar bij scrollen)
-// - Mobile: wissel tussen kaart en lijst
+// - Mobile: toggelt het bottom sheet (kaart blijft altijd zichtbaar)
 $('#toggleView').on('click', () => {
     const isDesktop = isDesktopView();
 
     if (isDesktop) {
         // Desktop: scroll naar boven
         $('#list-container').animate({ scrollTop: 0 }, 400);
+    } else if (window.mobileSheet) {
+        // Mobile: sheet open/dicht. De kaart blijft in beeld.
+        const willOpen = !window.mobileSheet.isOpen();
+        isListView = willOpen;
+        if (willOpen) window.mobileSheet.open('peek');
+        else window.mobileSheet.collapse();
+        history.pushState({ view: willOpen ? 'list' : 'map' }, "");
     } else {
-        // Mobile: toggle tussen kaart en lijst
+        // Mobile zonder sheet-controller: oude gedrag als terugval
         isListView = !isListView;
         applyState({ view: isListView ? 'list' : 'map' });
         history.pushState({ view: isListView ? 'list' : 'map' }, "");
@@ -3239,7 +3300,20 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
 
 function renderResults(objects, cLat, cLng) {
     markerCluster.clearLayers(); top10Layer.clearLayers(); $('#resultsList').empty();
-    if (objects.length === 0) { $('#resultsList').append('<div style="padding:20px;text-align:center;">Geen campings gevonden.</div>'); return; }
+    const sheetList = document.getElementById('sheet-list');
+    if (sheetList) sheetList.innerHTML = '';
+
+    // Mobiel: het sheet toont dezelfde kaartjes; desktop houdt #list-container.
+    const isMobileSheet = !isDesktopView() && !!sheetList;
+    let shownCount = 0;
+
+    if (objects.length === 0) {
+        const emptyHtml = '<div style="padding:20px;text-align:center;">Geen campings gevonden.</div>';
+        $('#resultsList').append(emptyHtml);
+        if (sheetList) sheetList.innerHTML = emptyHtml;
+        if (window.mobileSheet) window.mobileSheet.setTitle('Geen campings');
+        return;
+    }
     const bounds = L.latLngBounds([cLat, cLng]);
     objects.forEach((obj, index) => {
         const p = obj.properties, g = obj.geometry; if (!g) return;
@@ -3254,6 +3328,8 @@ function renderResults(objects, cLat, cLng) {
             return;
         }
 
+        shownCount++;
+
         const lat = g.coordinates[1], lng = g.coordinates[0];
         const safeName = btoa(unescape(encodeURIComponent(p.name)));
         const marker = buildCampingMarker(obj);
@@ -3264,7 +3340,7 @@ function renderResults(objects, cLat, cLng) {
             : (obj.distM / 1000).toFixed(1);
         if (index < 10) { top10Layer.addLayer(marker); bounds.extend([lat, lng]); } else markerCluster.addLayer(marker);
 
-        const card = `<div class="camping-card">
+        const card = `<div class="camping-card" data-camping-id="${obj.id}">
             <div class="card-body">
                 <h3 class="camping-name-link" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;">${p.name}</h3>
                 <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</div>
@@ -3277,13 +3353,23 @@ function renderResults(objects, cLat, cLng) {
             </div>
         </div>`;
         $('#resultsList').append(card);
+        if (sheetList) {
+            sheetList.insertAdjacentHTML('beforeend', card);
+        }
     });
-    
+
+    if (window.mobileSheet) {
+        window.mobileSheet.setTitle(
+            shownCount === 0 ? 'Geen campings' : (shownCount + (shownCount === 1 ? ' camping' : ' campings'))
+        );
+    }
+
     // Store bounds for later use
     window.lastMapBounds = bounds;
     
-    // Only fit bounds if map is currently visible and we're not focusing on a marker
-    if (!isListView && !window.skipFitBounds) {
+    // Alleen fitten als de kaart zichtbaar is en we niet op een marker focussen.
+    // Op mobiel blijft de kaart altijd zichtbaar, dus ook bij sheet open.
+    if ((!isListView || !isDesktopView()) && !window.skipFitBounds) {
         map.fitBounds(bounds, { padding: [50, 50] });
     }
 }
