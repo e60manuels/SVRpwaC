@@ -1215,6 +1215,18 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
+        // De kaart-toggle heeft één functie: het sheet dichtklappen. Zonder
+        // sheet open is hij zinloos en verdwijnt hij. Op desktop blijft hij
+        // ongemoeid (daar is hij de scroll-naar-boven-knop).
+        if (typeof window.jQuery === 'function' && !isDesktopView()) {
+            const $toggle = window.jQuery('#toggleView');
+            if (snap === 'collapsed') {
+                $toggle.removeClass('visible').hide();
+            } else {
+                $toggle.show().find('i').attr('class', 'fas fa-chevron-down');
+            }
+        }
+
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
         }
@@ -1858,7 +1870,7 @@ function applyState(state) {
             isListView = true;
             if (!isDesktop) {
                 // Sheet toont de lijst; de kaart blijft erboven staan
-                $('#toggleView i').attr('class', 'fas fa-map');
+                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 $('#scroll_top_btn').addClass('visible').show();
                 setTimeout(() => { if (map) map.invalidateSize(); }, 100);
             }
@@ -1871,7 +1883,7 @@ function applyState(state) {
             isListView = false;
             if (!isDesktop) {
                 $('#map-container').show();
-                $('#toggleView i').attr('class', 'fas fa-list');
+                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 setTimeout(() => {
                     map.invalidateSize();
                     if (window.lastMapBounds) {
@@ -1897,7 +1909,7 @@ function applyState(state) {
             isListView = false;
             if (!isDesktop) {
                 $('#map-container').show();
-                $('#toggleView i').attr('class', 'fas fa-list');
+                $('#toggleView i').attr('class', 'fas fa-chevron-down');
                 if (window.mobileSheet) window.mobileSheet.collapse();
                 setTimeout(() => map.invalidateSize(), 100);
             }
@@ -2182,7 +2194,7 @@ window.onpopstate = (e) => {
         if (!panelOpen) {
             window.mobileSheet.collapse();
             isListView = false;
-            $('#toggleView i').attr('class', 'fas fa-list');
+            $('#toggleView i').attr('class', 'fas fa-chevron-down');
             // De state waar we nu op staan blijft geldig; niets terugpushen.
             return;
         }
@@ -2350,18 +2362,18 @@ $('#toggleView').on('click', () => {
     if (isDesktop) {
         // Desktop: scroll naar boven
         $('#list-container').animate({ scrollTop: 0 }, 400);
-    } else if (window.mobileSheet) {
-        // Mobile: sheet open/dicht. De kaart blijft in beeld.
-        const willOpen = !window.mobileSheet.isOpen();
-        isListView = willOpen;
-        if (willOpen) window.mobileSheet.open('peek');
-        else window.mobileSheet.collapse();
-        history.pushState({ view: willOpen ? 'list' : 'map' }, "");
-    } else {
-        // Mobile zonder sheet-controller: oude gedrag als terugval
-        isListView = !isListView;
-        applyState({ view: isListView ? 'list' : 'map' });
-        history.pushState({ view: isListView ? 'list' : 'map' }, "");
+        return;
+    }
+
+    if (!window.mobileSheet) return;
+
+    // Mobiel: escape-achtige actie. Eén tik klapt het sheet helemaal dicht,
+    // zodat de kaart het volledige scherm krijgt. Hij toggelt niet meer
+    // tussen kaart en lijst: de kaart staat er immers altijd al.
+    if (window.mobileSheet.isOpen()) {
+        window.mobileSheet.collapse();
+        isListView = false;
+        history.pushState({ view: 'map' }, "");
     }
 });
 
@@ -3493,16 +3505,21 @@ async function initApp() {
 }
 
 window.initializeApp = function() {
+    // Op mobiel start het sheet al open op peek. De historie moet dat ook
+    // weerspiegelen, anders sluit de eerste back-druk het sheet in plaats
+    // van het netjes naar beneden te schuiven.
+    const initialView = (!isDesktopView() && window.mobileSheet && window.mobileSheet.isOpen()) ? 'list' : 'map';
+
     // Basis-history-entry die de oorsprong van de app vastlegt én fungeert als
     // herkenbaar 'laatste punt' voor de Android-back-bevestiging.
-    history.replaceState({ view: 'map', __svrBase: true }, "");
+    history.replaceState({ view: initialView, __svrBase: true }, "");
 
     // Niet-geïnstalleerde app: houd een guard-entry boven de basis-entry. Zo
     // wordt een 'laatste' Android-back-press door popstate onderschept (toast +
     // opnieuw pushen) i.p.v. de app direct te laten verlaten. Bij een
     // geïnstalleerde PWA is dat niet nodig (back sluit naar de app-lijst).
     if (typeof window.isAppInstalled === 'function' && !window.isAppInstalled()) {
-        history.pushState({ view: 'map' }, "", window.location.pathname);
+        history.pushState({ view: initialView }, "", window.location.pathname);
     }
 
     // Reset filters on startup
