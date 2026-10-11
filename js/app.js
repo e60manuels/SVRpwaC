@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.4"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.5"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1195,7 +1195,7 @@ window.hideFilterOverlay = function() {
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 72));
+        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 78));
         if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 230));
         if (snap === 'vol') return 0;
         return h;

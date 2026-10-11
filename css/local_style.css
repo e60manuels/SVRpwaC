@@ -1070,7 +1070,7 @@
     /* Drie niveaus, Komoot-achtig: een compacte balk met handgreep en
        titel, een tussenstand die precies één camping laat zien, en de
        volle lijst. */
-    --sheet-peek: 72px;
+    --sheet-peek: 78px;
     --sheet-half: 230px;
     --sheet-full: 90vh;
     --sheet-z: 900;
@@ -1152,17 +1152,17 @@
         box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
     }
     #mobile-sheet.is-peek .mobile-sheet-header {
-        padding: 2px 6px 6px 14px;
+        padding: 0 14px 6px 14px;
     }
-    /* In de balkstand is de titel compact; in de overige standen groot. */
-    #mobile-sheet.is-peek .sheet-title {
-        font-size: 14px;
+    /* Compactere handgreep in de balk, zodat de titel netjes past. */
+    #mobile-sheet.is-peek .mobile-sheet-handle {
+        margin: 7px auto 4px;
     }
-    /* De knoppen blijven wel bruikbaar, maar kleiner in de balkstand. */
-    #mobile-sheet.is-peek .sheet-btn {
-        width: 34px;
-        height: 34px;
-        font-size: 13px;
+    /* De balk toont geen pijltjes: vegen is hier de manier, net als bij
+       Komoot. De titel houdt bewust dezelfde grootte als in de overige
+       standen, zodat het aantal campings niet verandert zodra je veegt. */
+    #mobile-sheet.is-peek .sheet-header-actions {
+        display: none;
     }
 
     .mobile-sheet-header,
