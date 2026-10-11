@@ -1070,7 +1070,7 @@
     /* Drie niveaus, Komoot-achtig: een compacte balk met handgreep en
        titel, een tussenstand die precies één camping laat zien, en de
        volle lijst. */
-    --sheet-peek: 92px;
+    --sheet-peek: 72px;
     --sheet-half: 230px;
     --sheet-full: 90vh;
     --sheet-z: 900;
@@ -1101,8 +1101,16 @@
         transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
         will-change: transform;
         overscroll-behavior: contain;
-        touch-action: none;
         visibility: hidden;
+    }
+
+    /* touch-action: none staat NIET op het sheet zelf: die eigenschap
+       geldt voor alle descendants, waardoor de lijst nooit zou kunnen
+       scrollen. Alleen de greepzones (handgreep en header) sluiten
+       native panning uit; de lijst zelf mag scrollen. */
+    .mobile-sheet-handle,
+    .mobile-sheet-header {
+        touch-action: none;
     }
 
     #mobile-sheet.is-dragging {
@@ -1216,7 +1224,10 @@
         -webkit-overflow-scrolling: touch;
         padding: 10px 12px calc(20px + var(--safe-area-inset-bottom));
         background: #f5f5f5;
-        touch-action: pan-y;
+        /* JS zet dit per stand: 'pan-y' bij 'vol' zodat de lijst kan
+           scrollen, 'none' bij peek/half. Onze touchmove bepaalt wanneer
+           het sheet het scrollen overneemt. */
+        touch-action: none;
     }
 
     /* Actieve camping in de lijst (marker-tap op mobiel) */

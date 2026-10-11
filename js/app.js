@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.3"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.4"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1195,7 +1195,7 @@ window.hideFilterOverlay = function() {
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 92));
+        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 72));
         if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 230));
         if (snap === 'vol') return 0;
         return h;
@@ -1289,16 +1289,36 @@ window.hideFilterOverlay = function() {
     let pointerId = null;
     let dragAllowed = false;
 
-    // Standaard neemt de browser het scrollen over (touch-action: pan-y) en
-    // volgt pointercancel, waardoor slepen niet werkt. Daarom staat de lijst
-    // op 'none' zolang er nog niets te scrollen valt: dan kunnen wij het sheet
-    // zelf slepen. Zodra de lijst wél gescrold is, mag de browser weer scrollen.
+    // touch-action wordt bij het begin van een gebaar vastgelegd en kan niet per
+    // richting verschillen. De lijst moet daarom altijd 'pan-y' staan zodat
+    // hij kan scrollen, en wij staan de browser in de weg via touchmove:
+    // als de lijst bovenaan staat en je omlaag veegt, blokkeren wij het
+    // scrollen en sleept het sheet zichzelf (zie onTouchMove).
     function updateListTouchAction() {
         if (!listEl) return;
         const scrollable = listEl.scrollHeight > listEl.clientHeight + 1;
-        const atBottom = listEl.scrollTop <= 0;
-        listEl.style.touchAction = (scrollable && !atBottom) ? 'pan-y' : 'none';
+        // Bij peek en half is er niets te scrollen; dan mag het sheet
+        // sowieso overal gesleept worden.
+        const canScroll = scrollable && (state === 'vol');
+        listEl.style.touchAction = canScroll ? 'pan-y' : 'none';
     }
+
+    let touchStartY = 0;
+    listEl.addEventListener('touchstart', function (e) {
+        if (e.touches.length !== 1) { touchStartY = 0; return; }
+        touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    // Blokkeer het native scrollen alleen wanneer het sheet zelf moet
+    // reageren: lijst bovenaan én beweging naar beneden. In alle andere
+    // gevallen laten wij de browser gewoon scrollen.
+    listEl.addEventListener('touchmove', function (e) {
+        if (e.touches.length !== 1 || touchStartY === 0) return;
+        const dy = e.touches[0].clientY - touchStartY;
+        if (listEl.scrollTop <= 0 && dy > 0 && state !== 'collapsed') {
+            if (e.cancelable) e.preventDefault();
+        }
+    }, { passive: false });
 
     function onPointerDown(e) {
         if (isDesktopView()) return;
@@ -1414,9 +1434,6 @@ window.hideFilterOverlay = function() {
     header.addEventListener('pointerdown', onPointerDown);
     // Vanaf de lijst alleen starten als de lijst bovenaan staat
     listEl.addEventListener('pointerdown', onPointerDown);
-    // De sleepregel van de lijst hangt af van de scrollpositie: zodra je
-    // naar beneden scrolt mag de browser het scrollen overnemen, en
-    // zodra je weer bovenaan bent slep jij het sheet zelf.
     listEl.addEventListener('scroll', updateListTouchAction, { passive: true });
 
     if (collapseBtn) {
