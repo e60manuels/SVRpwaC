@@ -35,12 +35,89 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - Of de kaart verspringt bij het openen van het sheet.
 - Veilige randen op een iPhone.
 
-**Let op bij het testen**
+## Testen op de telefoon (uitvoerig)
 
-1. `python -m http.server 8001 --bind 0.0.0.0` — niet `--bind localhost`, want de usb-tunnel komt op het IPv4-loopback binnen. Met `localhost` luistert de server alleen op IPv6 en werkt de telefoon niet.
-2. `adb reverse tcp:8001 tcp:8001` bij elke keer dat de telefoon opnieuw aansluit.
-3. De service worker serveert cache-first: na een wijziging altijd `\.\tools\bump-version.ps1 -Bump patch` draaien, anders zie je je eigen wijzigingen niet.
-4. Start je de server opnieuw, controleer dan of er nog een python-proces draait — anders bindt de nieuwe op een bezette poort.
+De telefoon en de pc zitten in deze sessie op hetzelfde campings-wifi. Dat netwerk heeft
+client-isolatie: apparaten kunnen elkaar niet bereiken via het IP-adres. Daarom is de
+usb-tunnel via adb nodig. Zonder die tunnel werkt het IP-adres van de pc **niet**.
+
+### Eenmalig instellen
+
+1. USB-debugging aan op de telefoon (Instellingen > Over de telefoon > Build-nummer
+   zeven keer tikken, daarna Systeem > Ontwikkelaarsopties > USB-debugging).
+2. USB-kabel insteken en in het meldingsvenster "USB-debugging toestaan" accepteren.
+3. Controleer of de pc de telefoon ziet:
+
+```powershell
+adb devices          # moet je toestel als 'device' tonen, niet 'unauthorized'
+```
+
+### Testen (steeds opnieuw uitvoeren)
+
+```powershell
+cd "C:\Users\emanu\AndroidStudioProjects\SVRpwaC"
+
+# 1. Server starten. Laat dit venster open.
+python -m http.server 8001 --bind 0.0.0.0
+
+# 2. In een tweede venster: de usb-tunnel. Herhaal dit elke keer dat je de
+#    telefoon opnieuw aansluit, want de koppeling valt dan weg.
+adb reverse tcp:8001 tcp:8001
+```
+
+Daarna in de browser van de telefoon: **`http://localhost:8001/`**
+
+Let op: `localhost` verwijst op de telefoon naar de telefoon zelf. De tunnel maakt
+dat poortje 8001 door naar de pc. Het IP-adres van de pc (`10.1.48.195`) werkt niet
+wegens de client-isolatie van het netwerk.
+
+### Snel controleren of het werkt
+
+Werkt het niet, dan is het bijna altijd de verbinding en niet de code. Zo controleer
+je dat zelf:
+
+```powershell
+# Krijgt de telefoon een HTTP-antwoord terug?
+adb shell "(printf 'GET / HTTP/1.0\r\n\r\n'; sleep 2) | toybox nc 127.0.0.1 8001" | Select-Object -First 3
+```
+
+Krijg je `HTTP/1.0 200 OK` terug, dan werkt de tunnel en het ligt aan de browser op de
+telefoon. Krijg je niets, dan staat de tunnel of de server niet goed.
+
+### Na een wijziging
+
+```powershell
+.\tools\bump-version.ps1 -Bump patch
+```
+
+Verplicht: de service worker serveert cache-first en herkent een nieuw script alleen
+aan een verhoogde `CACHE_NAME`. Zonder versiebump blijft de oude code g served en
+lijkt het alsof je wijziging niet werkt. Daarna committen en herladen.
+
+Als de telefoon na het herladen nog de oude versie laat zien, wis dan één keer de
+sitegegevens voor `localhost:8001`. In Samsung Internet: het tabbladmenu onderaan,
+dan Gegevens wissen. Dat verwijdert de service worker.
+
+Controleer of de nieuwe versie actueel is via de help-overlay, rechtsonder staat
+`v1.7.x`.
+
+### Zonder telefoon
+
+In desktop Chrome met DevTools werkt het ook: F12, Ctrl+Shift+M, kies een Pixel- of
+iPhone-preset. Let op dat een breed venster in liggende positie `isDesktopView()` is
+en dan het mobiele sheet juist níét toont.
+
+### Valkuilen uit deze sessie
+
+- `--bind localhost` in plaats van `--bind 0.0.0.0`: de server luistert dan alleen op
+  het IPv6-loopback, waar de usb-tunnel niet binnen komt. De telefoon blijft dan
+  "site niet bereikbaar" zeggen.
+- Een tweede python-proces op poort 8001: de nieuwe server start dan niet, terwijl
+  de oude een verouderde map serveert. Controleer met
+  `(Get-NetTCPConnection -State Listen -LocalPort 8001)`.
+- Bij het opruimen van tijdelijke bestanden een serverproces per ongeluk gekilld:
+  beide draaien onder `python.exe`.
+
 
 ### Architectuur
 - Statische PWA, geen build-stap, vanilla JS (jQuery voor een deel van de DOM)
