@@ -1,15 +1,16 @@
-# SVRpwaB - Project Context (backend-variant)
+# SVRpwaC - Project Context (bottom-sheet variant)
 
 Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees dit vóór je wijzigingen doet. Zie ook `README.md` (mensgerichte docs) en de AGENTS.md van de hoofd-repo `SVRpwa/` (de originele app op de svr.nl-schraapachterkant).
 
 ## Project Overview
 
-**SVRpwaB** is de **snellere variant** van de SVR-campings PWA. Zelfde functionaliteit als de hoofd-PWA, maar met een dedicated Cloudflare-Worker backend (`SVRpwa-backend`) i.p.v. de svr.nl-schraapachterkant. Zoeken, filteren en detailpagina's laden daardoor merkbaar sneller.
+**SVRpwaC** is de **experimentele variant** van `SVRpwaB` (map/map-repo `SVRpwa-backend`), met als hoofddoel een **mobiel bottom sheet** (Komoot/Google Maps-stijl) voor de kaart/lijst-weergave. De map zelf blijft op mobiel altijd zichtbaar; de lijst zit in een sheet met drie snap-punten (peek/half/vol).
 
-**Belangrijk onderscheid met `SVRpwa/`:**
+**Belangrijk onderscheid met `SVRpwaB`:**
 - **Data komt live uit de API** (`GET /api/objects`, `GET /api/objects/{objectId}`, `GET /api/filter-data`) — er is **géén** `data/campings.json`.
-- **Eigen versiereeks** (`1.6.x`), losgekoppeld van de hoofd-app (`0.2.x`).
-- **Andere cache-prefix** (`svr-pwa-b` i.p.v. `svr-pwa-a`).
+- **Eigen versiereeks** (`1.7.x`), losgekoppeld van B (`1.6.x`) en de hoofd-app (`0.2.x`).
+- **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
+- **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
 ### Architectuur
 - Statische PWA, geen build-stap, vanilla JS (jQuery voor een deel van de DOM)
@@ -23,16 +24,18 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 ## Building and Running
 
 ```bash
-python -m http.server 8000      # of: npx serve . / php -S localhost:8000
+python -m http.server 8001      # of: npx serve . / php -S localhost:8001
 ```
 
-Open daarna `http://localhost:8000`.
+Open daarna `http://localhost:8001`.
 
-- **Productie:** https://e60manuels.github.io/SVRpwa-backend/ (auto-deploy via GitHub Pages bij push naar `main`)
-- **Git remote:** enkel `origin` → `https://github.com/e60manuels/SVRpwa-backend.git` (géén staging-remote)
-- **Deploy:** `git push origin main`
+- **Lokale map:** `C:\Users\emanu\AndroidStudioProjects\SVRpwaC` (losse clone van `SVRpwa-backend`)
+- **Branch:** `feature/mobile-bottom-sheet`
+- **Git remote:** **geen** — C is volledig lokaal; er wordt niets gepusht naar `SVRpwa-backend`
+- **Productie:** nog niet gepubliceerd. Zodra er een repo `SVRpwaC` met GitHub Pages komt: https://e60manuels.github.io/SVRpwaC/
+- **Deploy:** voorlopig niet; C wordt alleen lokaal getest
 
-> Let op: poort 8000 is vaak al bezet door de hoofd-PWA. Gebruik dan een andere poort (bijv. 8001); localStorage/favorieten zijn per origin (poort) gescheiden.
+> Let op: B draait op poort 8000, C op 8001. Origins zijn dus gescheiden, maar `localStorage` en CacheStorage delen per origin — daarom hebben C-keys de `svrc_`-prefix en de SW-cache `svr-pwa-c-*`. Zodra C óók op `e60manuels.github.io` draait (naast B) is die prefix net zo nodig, omdat beide dezelfde origin delen.
 
 ---
 
@@ -42,16 +45,17 @@ De versie staat op **meerdere plekken** en moet overal gelijk omhoog:
 
 | Bestand | Plek |
 | --- | --- |
-| `js/config.js` | `window.SVR_PWA_VERSION = '1.6.x'` |
-| `js/app.js` | regel ~3: `window.SVR_PWA_VERSION = "1.6.x"` |
-| `js/pwa_install.js` | `const APP_VERSION = "1.6.x"` |
-| `sw.js` | `const CACHE_NAME = 'svr-pwa-b-v1.6.x'` |
-| `index.html` | `?v=1.6.x` op `local_style.css`, `custom_styles.css`, `config.js`, `app.js`, `pwa_install.js` |
-| `version.json` | `{ "version": "1.6.x" }` (versiepobe, zie v1.6.9) |
+| `js/config.js` | `window.SVR_PWA_VERSION = '1.7.x'` |
+| `js/app.js` | regel ~3: `window.SVR_PWA_VERSION = "1.7.x"` |
+| `js/pwa_install.js` | `const APP_VERSION = "1.7.x"` |
+| `sw.js` | `const CACHE_NAME = 'svr-pwa-c-v1.7.x'` |
+| `index.html` | `?v=1.7.x` op `local_style.css`, `custom_styles.css`, `config.js`, `app.js`, `pwa_install.js` |
+| `version.json` | `{ "version": "1.7.x" }` (versiepobe, zie v1.6.9) |
 
-- Let op: `version.json` moet bewust **niet** in de SW-precache; hij wordt bij opstart met unieke querystring opgehaald om de CDN-cache te omzeilen.
+- Let op: `version.json` moet bewust **niet** in de SW-precache; hij wordt bij opstart met unique querystring opgehaald om de CDN-cache te omzeilen.
 
-- Kaart-tile-cache: `svr-pwa-b-tiles` (blijft ongewijzigd)
+- Kaart-tile-cache: `svr-pwa-c-tiles`
+- localStorage-namespace: `svrc_*` (favorites, help, install-banner, campsite-cache)
 - Cache-strategie: app-shell network-first met cache-fallback; statische assets cache-first met `ignoreSearch`; API network-only
 - Controleer na edits: `node --check js/app.js js/config.js js/pwa_install.js sw.js`
 
@@ -87,7 +91,7 @@ Gebruik dus **`obj.properties.name`**, **`obj.properties.city`**, **`obj.geometr
 - Panelen: `window.openRightPanel(type)` / `window.closeRightPanel()`, `onpopstate` — `type` ∈ `detail`/`filter`/`favorites`
 
 ### Favorieten
-- Opslag: `localStorage['svr_favorites']` (JSON-array van object-id's)
+- Opslag: `localStorage['svrc_favorites']` (JSON-array van object-id's)
 - Functies: `toggleSVRFavorite`, `isSVRFavorite`, `getFavoriteIds`, `saveFavoriteIds`, `showFavorites`, `hideFavoritesOverlay`, `closeFavoritesOverlay`, `openFavoriteDetail`, `openFavoriteMap`, `clearFavorites`, `renderFavoritesOverlayContent`
 - Overlay: `#svr-favorites-overlay` (DOM aangemaakt in de init-IIFE), footer-knop `#svr-favorites-reset-btn` ("Wis favorieten")
 - `renderFavoritesOverlayContent` filtert `window.staticCampsites` op de opgeslagen id's — favorieten van campings buiten de huidige dataset tonen geen kaart

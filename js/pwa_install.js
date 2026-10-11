@@ -1,5 +1,5 @@
 // Version tracking for cache busting
-const APP_VERSION = "1.6.14";
+const APP_VERSION = "1.7.0";
 
 // ============================================================
 // pwa_install.js
@@ -37,7 +37,7 @@ window.isAppInstalled = isAppInstalled;
 // Dismissal voorkeur (banner wegklikken, niet installeren)
 // ------------------------------------------------------------
 function shouldShowBannerAgain() {
-    const dismissedDate = localStorage.getItem('install-banner-dismissed-date');
+    const dismissedDate = localStorage.getItem('svrc_install-banner-dismissed-date');
     if (dismissedDate) {
         const daysSince = (Date.now() - parseInt(dismissedDate)) / (1000 * 60 * 60 * 24);
         if (daysSince < 90) {
@@ -50,7 +50,7 @@ function shouldShowBannerAgain() {
 }
 
 function markBannerDismissed() {
-    localStorage.setItem('install-banner-dismissed-date', Date.now().toString());
+    localStorage.setItem('svrc_install-banner-dismissed-date', Date.now().toString());
     logDebug('Banner dismissal opgeslagen.');
 }
 
@@ -169,7 +169,7 @@ function showIOSInstructions() {
                     <button id="close-ios-instructions" class="ios-close-button">✕</button>
                 </div>
             </div>
-            <p class="ios-install-main-text">Installeer de SVRpwaB app als volgt:</p>
+            <p class="ios-install-main-text">Installeer de SVRpwaC app als volgt:</p>
             <div class="ios-install-detailed-instructions">
                 <ol>
                     <li>Tik op de drie-puntjes ... onderin de browser en tik op het deel-icoon

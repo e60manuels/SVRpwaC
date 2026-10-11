@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.6.14"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.0"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1114,7 +1114,7 @@ window.hideFilterOverlay = function() {
         updateActiveFiltersUI([], 'both');
 
         // CRITICAL: Clear cache to prevent "hanging" filter results
-        localStorage.removeItem('svr_cache_campsites');
+        localStorage.removeItem('svrc_cache_campsites');
 
         const expires = "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
         document.cookie = "filters=[]; expires=" + expires + "; path=/; domain=svr.nl";
@@ -1330,7 +1330,7 @@ function renderCampingResults(campings, opts) {
 }
 
 // === FAVORIETEN (lokaal, geen serverafhankelijkheid) ===
-const FAVORITES_KEY = 'svr_favorites';
+const FAVORITES_KEY = 'svrc_favorites';
 
 function getFavoriteIds() {
     try {
@@ -3160,7 +3160,7 @@ window.initializeApp = function() {
     // Clear filters cookie
     document.cookie = "filters=[]; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     // Clear cache to ensure we load the full dataset (unfiltered) on fresh start
-    localStorage.removeItem('svr_cache_campsites');
+    localStorage.removeItem('svrc_cache_campsites');
 
     // Set version display
     const verDisplay = document.getElementById('pwa-version-display');
@@ -3179,10 +3179,10 @@ window.initializeApp = function() {
         }
     }, 1500);
 
-    if (!localStorage.getItem('svr_help_shown')) {
+    if (!localStorage.getItem('svrc_help_shown')) {
         // Only set the flag if the help screen is shown as part of the initial flow
         window.shouldShowPWAAfterHelp = true; 
-        setTimeout(() => { window.showHelp(); localStorage.setItem('svr_help_shown', 'true'); }, 2500);
+        setTimeout(() => { window.showHelp(); localStorage.setItem('svrc_help_shown', 'true'); }, 2500);
     } else {
         // If help screen is not shown, or already shown, trigger PWA prompt check directly
         // after a slight delay to avoid interfering with initial load.
