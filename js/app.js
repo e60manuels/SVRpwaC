@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.8"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.9"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -963,6 +963,25 @@ window.hideFilterOverlay = function() {
 
     // Functie om de actieve filters UI bij te werken
     // target: 'overlay' (menu tags), 'header' (top chips), or 'both'
+    // Meet de werkelijke hoogte van de header en zet hem in de CSS-variabele.
+    // De header groeit met het aantal actieve filters en op een telefoon met
+    // een notch door de statusbalk. Kaart, lijst en bottom sheet leiden hun
+    // positie af van --header-height, dus die moet altijd kloppen.
+    window.syncHeaderHeight = function () {
+        const headerEl = document.querySelector('.svr-header');
+        if (!headerEl) return;
+        const h = Math.round(headerEl.getBoundingClientRect().height);
+        if (!h) return;
+        document.documentElement.style.setProperty('--header-height', h + 'px');
+        if (map && !isDesktopView()) {
+            try { map.invalidateSize({ pan: false }); } catch (err) { /* noop */ }
+        }
+    };
+    window.addEventListener('resize', window.syncHeaderHeight);
+    window.addEventListener('orientationchange', function () {
+        setTimeout(window.syncHeaderHeight, 250);
+    });
+
     function updateActiveFiltersUI(selectedItems, target = 'both') {
         // --- 1. Overlay Tags (Inside the filter menu) ---
         if (target === 'overlay' || target === 'both') {
@@ -1032,6 +1051,11 @@ window.hideFilterOverlay = function() {
                     document.body.classList.remove('has-filters');
                     svrHeader.classList.remove('has-filters');
                 }
+
+                // De header groeit of krimpt met de chips; de CSS-variabele
+                // --header-height bepaalt waar de kaart en het bottom sheet
+                // beginnen. Even later meten, want de chips zijn nu pas gezet.
+                setTimeout(window.syncHeaderHeight, 60);
             }
         }
     }
@@ -1181,23 +1205,37 @@ window.hideFilterOverlay = function() {
         return sheet.getBoundingClientRect().height || vh();
     }
 
-    // --sheet-peek / --sheet-half / --sheet-full staan op :root.
-    function cssPx(name, fallbackPx) {
+    // De hoogtes van het volledig openstaande sheet en van de halve stand
+    // worden aan het ELEMENT gemeten in plaats van aan de CSS-variabele.
+    // Die variabele bevat een calc() die JS niet betrouwbaar kan uitrekenen,
+    // en verandert bovendien zodra de header met actieve filters groeit.
+    function fullSheetHeight() {
+        const headerEl = document.querySelector('.svr-header');
+        const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+        return Math.max(0, vh() - headerH);
+    }
+
+    // --sheet-half staat als px in de CSS en is dus wel uit te lezen.
+    function halfHeight() {
         const raw = getComputedStyle(document.documentElement)
-            .getPropertyValue(name).trim();
-        if (!raw) return fallbackPx;
-        if (raw.endsWith('px')) return parseFloat(raw);
-        if (raw.endsWith('vh')) return (parseFloat(raw) / 100) * vh();
-        if (raw.endsWith('dvh')) return (parseFloat(raw) / 100) * vh();
+            .getPropertyValue('--sheet-half').trim();
         const n = parseFloat(raw);
-        return isNaN(n) ? fallbackPx : n;
+        return isNaN(n) ? 230 : n;
+    }
+
+    // Ook de balk is een vaste px-waarde.
+    function peekHeight() {
+        const raw = getComputedStyle(document.documentElement)
+            .getPropertyValue('--sheet-peek').trim();
+        const n = parseFloat(raw);
+        return isNaN(n) ? 74 : n;
     }
 
     function translateFor(snap) {
         const h = sheetHeight();
         if (snap === 'collapsed') return h;
-        if (snap === 'peek') return Math.max(0, h - cssPx('--sheet-peek', 74));
-        if (snap === 'half') return Math.max(0, h - cssPx('--sheet-half', 230));
+        if (snap === 'peek') return Math.max(0, h - peekHeight());
+        if (snap === 'half') return Math.max(0, h - halfHeight());
         if (snap === 'vol') return 0;
         return h;
     }
@@ -3568,6 +3606,10 @@ window.initializeApp = function() {
     // Set version display
     const verDisplay = document.getElementById('pwa-version-display');
     if (verDisplay) verDisplay.textContent = `v${window.SVR_PWA_VERSION}`;
+
+    // Headerhoogte vaststellen voordat kaart en sheet gaan renderen, zodat ze
+    // niet eerst op de verkeerde hoogte staan en dan verspringen.
+    window.syncHeaderHeight();
 
     // Load campingdata via de API (Single Source of Truth)
     // This renders the initial map view with all campings
