@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.7"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.8"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1096,10 +1096,14 @@ window.hideFilterOverlay = function() {
         updateActiveFiltersUI(selectedItems, 'header');
 
         window.closeFilterOverlay();
-        // Wis zoekveld: filteractie overschrijft eerdere zoekopdracht (camping-
-        // of plaatsnaam) zodat een "schone filtering" plaatsvindt.
-        $searchInput.val(''); $('#searchResetBtn').hide();
-        window.performSearch(true); 
+
+        // Filteren houdt de bestaande zoekopdracht aan. Zoek je op Deventer
+        // en zet je daarna 'zwembad' aan, dan blijven de campings rond
+        // Deventer staan in plaats van terug te vallen op de hele dataset
+        // of de huidige locatie. Vroeger werd het zoekveld hier gewist,
+        // waarna performSearch op een leeg veld naar de huidige positie
+        // sprong en de zoekopdracht stilletjes verdween.
+        window.performSearch(true);
     };
 
     // Wis filters functionaliteit
@@ -1219,6 +1223,14 @@ window.hideFilterOverlay = function() {
 
         document.body.classList.toggle('sheet-collapsed', snap === 'collapsed');
         document.body.classList.toggle('sheet-peek', snap === 'peek');
+
+        // De locatieknop zet de kaart op jouw GPS-positie en toont dan de
+        // campings daaromheen. In de lijstweergave is dat nutteloos: je
+        // kijkt dan niet naar de kaart. Hij verdwijnt daarom zodra het
+        // sheet verder open staat dan de balk.
+        if (!isDesktopView() && typeof window.jQuery === 'function') {
+            window.jQuery('#locateBtn').toggle(snap === 'peek' || snap === 'collapsed');
+        }
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
@@ -1943,8 +1955,10 @@ function applyState(state) {
             if (isDesktop) {
                 $('#toggleView').hide().removeClass('visible');
             }
-            // Locate button: show on map view (both mobile and desktop)
-            $('#locateBtn').show();
+            // Locate button: op desktop altijd zichtbaar; op mobiel wordt de
+            // zichtbaarheid door de sheet-controller geregeld (zie applySnap),
+            // want die schakelt hem uit zodra het sheet verder open staat.
+            if (isDesktop) $('#locateBtn').show();
             break;
     }
 }
@@ -3331,7 +3345,14 @@ function renderResults(objects, cLat, cLng) {
         const emptyHtml = '<div style="padding:20px;text-align:center;">Geen campings gevonden.</div>';
         $('#resultsList').append(emptyHtml);
         if (sheetList) sheetList.innerHTML = emptyHtml;
-        if (window.mobileSheet) window.mobileSheet.setTitle('Geen campings');
+        if (window.mobileSheet) {
+            window.mobileSheet.setTitle('Geen campings');
+            // Ook bij een leeg resultaat moet de melding zichtbaar zijn,
+            // anders lijkt het alsof er niets gebeurde.
+            if (!window.mobileSheet.isOpen() && !document.body.classList.contains('panel-open')) {
+                window.mobileSheet.open('peek');
+            }
+        }
         return;
     }
     const bounds = L.latLngBounds([cLat, cLng]);
@@ -3381,7 +3402,14 @@ function renderResults(objects, cLat, cLng) {
     if (window.mobileSheet) {
         window.mobileSheet.setTitle(
             shownCount === 0 ? 'Geen campings' : (shownCount + (shownCount === 1 ? ' camping' : ' campings'))
-        );
+        );        // Nieuwe resultaten horen altijd zichtbaar te zijn. Was het sheet
+        // dichtgeklapt (bijv. door een detailpagina of een filter), open het
+        // dan op de balk zodat het aantal campings en de lijst zichtbaar
+        // worden. Bij een detailpagina blijft het dicht: daar wil je de
+        // resultaten niet meteen weer onder de vingers.
+        if (shownCount > 0 && !window.mobileSheet.isOpen() && !document.body.classList.contains('panel-open')) {
+            window.mobileSheet.open('peek');
+        }
     }
 
     // Store bounds for later use
