@@ -1161,9 +1161,6 @@
     /* De balk toont geen pijltjes: vegen is hier de manier, net als bij
        Komoot. De titel houdt bewust dezelfde grootte als in de overige
        standen, zodat het aantal campings niet verandert zodra je veegt. */
-    #mobile-sheet.is-peek .sheet-header-actions {
-        display: none;
-    }
 
     .mobile-sheet-header,
     .mobile-sheet-content {
@@ -1173,7 +1170,7 @@
     .mobile-sheet-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-start;
         gap: 10px;
         padding: 4px 6px 10px 14px;
         flex: none;
@@ -1188,27 +1185,6 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
-
-    .sheet-header-actions {
-        display: flex;
-        align-items: center;
-        gap: 2px;
-    }
-
-    .sheet-btn {
-        width: 44px;
-        height: 44px;
-        border: none;
-        background: transparent;
-        border-radius: 50%;
-        color: #333;
-        font-size: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-    }
-    .sheet-btn:active { background: rgba(0, 0, 0, 0.06); }
 
     .mobile-sheet-content {
         flex: 1 1 auto;
@@ -1253,10 +1229,10 @@
         visibility: visible;
     }
 
-    /* Actieknoppen blijven altijd bereikbaar. Bij peek/half schuiven ze mee
-       met het sheet. Bij de volle lijst is er geen kaart meer om naartoe
-       te vegen, dus blijven ze bovenaan staan: filters en het hamburger-
-       menu moeten daar gewoon blijven werken. */
+    /* Actieknoppen staan altijd op dezelfde plek en in dezelfde grootte, in
+       welke stand het sheet ook staat. Ze zitten boven het sheet zodat ze
+       altijd bereikbaar blijven: filters en het hamburger-menu moeten ook
+       bij een volledig geopende lijst gewoon blijven werken. */
     .map-actions-stack {
         z-index: 2000;
         bottom: calc(var(--sheet-peek) + 12px);
@@ -1264,27 +1240,5 @@
     }
     body.sheet-collapsed .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));
-    }
-    body.sheet-half .map-actions-stack {
-        bottom: calc(var(--sheet-half) + 12px);
-    }
-    body.sheet-vol .map-actions-stack {
-        bottom: auto;
-        top: calc(var(--header-height) + 12px);
-        gap: 4px;
-    }
-    /* Compactere knoppen in deze stand, anders loopt de kolom over de
-       eerste campingkaartjes heen. */
-    body.sheet-vol .map-stack-btn {
-        width: 36px;
-        height: 36px;
-        font-size: 15px;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
-    }
-    body.sheet-vol .map-stack-btn i {
-        font-size: 14px;
-    }
-    body.sheet-vol .stack-watermark {
-        display: none;
     }
 }

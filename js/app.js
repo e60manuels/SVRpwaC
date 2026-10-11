@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.6"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.7"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1155,9 +1155,6 @@ window.hideFilterOverlay = function() {
     const header = document.getElementById('sheet-header');
     const listEl = document.getElementById('sheet-list');
     const titleEl = document.getElementById('sheet-title');
-    const collapseBtn = document.getElementById('sheet-collapse-btn');
-    const expandBtn = document.getElementById('sheet-expand-btn');
-
     if (!sheet || !handle || !header || !listEl) {
         console.warn('[SHEET] Elementen ontbreken, controller niet gestart.');
         return;
@@ -1419,20 +1416,6 @@ window.hideFilterOverlay = function() {
     listEl.addEventListener('pointerdown', onPointerDown);
     listEl.addEventListener('scroll', updateListTouchAction, { passive: true });
 
-    if (collapseBtn) {
-        collapseBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            collapse();
-        });
-    }
-    if (expandBtn) {
-        expandBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            const i = snapOrderIndex(state);
-            if (i < 0 || i >= SNAP_ORDER.length - 2) open('vol');
-            else open(SNAP_ORDER[i + 1]);
-        });
-    }
     if (backdrop) {
         backdrop.addEventListener('click', function () { collapse(); });
     }
