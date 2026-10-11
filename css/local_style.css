@@ -1057,3 +1057,176 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     white-space: nowrap;
 }
+
+/* ============================================================
+   MOBIEL BOTTOM SHEET (SVRpwaC)
+   Kaart blijft zichtbaar; de lijst zit in een sheet met drie
+   snap-punten: peek / half / vol (+ volledig ingeklapt).
+   Alleen actief op !isDesktopView(), dus:
+   @media (max-width: 1023px), (orientation: portrait)
+   ============================================================ */
+
+:root {
+    --sheet-peek: 30vh;
+    --sheet-half: 58vh;
+    --sheet-full: 92vh;
+    --sheet-z: 900;
+    --sheet-backdrop-z: 850;
+}
+
+/* Desktop: sheet bestaat niet */
+#mobile-sheet, #sheet-backdrop {
+    display: none;
+}
+
+@media (max-width: 1023px), (orientation: portrait) {
+
+    #mobile-sheet {
+        display: flex;
+        flex-direction: column;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: var(--sheet-full);
+        max-height: calc(100vh - var(--header-height) - 8px);
+        background: #fff;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.18);
+        z-index: var(--sheet-z);
+        transform: translateY(calc(100% - var(--sheet-peek)));
+        transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+        will-change: transform;
+        overscroll-behavior: contain;
+        touch-action: none;
+        visibility: hidden;
+    }
+
+    #mobile-sheet.is-dragging {
+        transition: none;
+    }
+
+    #mobile-sheet.is-peek { transform: translateY(calc(100% - var(--sheet-peek))); }
+    #mobile-sheet.is-half { transform: translateY(calc(100% - var(--sheet-half))); }
+    #mobile-sheet.is-vol  { transform: translateY(calc(100% - var(--sheet-full))); }
+    #mobile-sheet.is-collapsed {
+        transform: translateY(100%);
+        pointer-events: none;
+    }
+
+    /* Eenmaalige intro-animatie: sheet kijkt even omhoog (peek -> half -> peek) */
+    #mobile-sheet.is-intro {
+        animation: sheet-intro 1.1s ease-in-out;
+    }
+    @keyframes sheet-intro {
+        0%   { transform: translateY(calc(100% - var(--sheet-peek))); }
+        35%  { transform: translateY(calc(100% - var(--sheet-half))); }
+        65%  { transform: translateY(calc(100% - var(--sheet-half))); }
+        100% { transform: translateY(calc(100% - var(--sheet-peek))); }
+    }
+
+    #mobile-sheet:not(.is-collapsed) { visibility: visible; }
+
+    .mobile-sheet-handle {
+        width: 44px;
+        height: 5px;
+        border-radius: 3px;
+        background: #cfcfcf;
+        margin: 8px auto 2px;
+        flex: none;
+    }
+
+    .mobile-sheet-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 4px 6px 10px 14px;
+        flex: none;
+        cursor: grab;
+    }
+
+    .sheet-title {
+        font-family: 'Befalow', sans-serif;
+        font-size: 18px;
+        color: var(--svr-blue);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sheet-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .sheet-btn {
+        width: 44px;
+        height: 44px;
+        border: none;
+        background: transparent;
+        border-radius: 50%;
+        color: #333;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .sheet-btn:active { background: rgba(0, 0, 0, 0.06); }
+
+    .mobile-sheet-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        border-top: 1px solid #eee;
+    }
+
+    #sheet-list {
+        height: 100%;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 10px 12px calc(20px + var(--safe-area-inset-bottom));
+        background: #f5f5f5;
+        touch-action: pan-y;
+    }
+
+    /* Actieve camping in de lijst (marker-tap op mobiel) */
+    #sheet-list .sheet-item-active {
+        outline: 2px solid var(--svr-blue);
+        outline-offset: -2px;
+        border-radius: 8px;
+        background: #eaf6fd;
+    }
+
+    #sheet-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.28);
+        z-index: var(--sheet-backdrop-z);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    #sheet-backdrop.is-visible {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* Actieknoppen moeten boven het sheet blijven staan */
+    .map-actions-stack {
+        z-index: 2000;
+        bottom: calc(var(--sheet-peek) + 12px);
+        transition: bottom 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    body.sheet-collapsed .map-actions-stack {
+        bottom: calc(20px + var(--safe-area-inset-bottom));
+    }
+    body.sheet-half .map-actions-stack,
+    body.sheet-vol .map-actions-stack {
+        bottom: calc(20px + var(--safe-area-inset-bottom));
+    }
+}
