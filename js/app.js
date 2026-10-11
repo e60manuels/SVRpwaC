@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.9"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.10"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -963,18 +963,22 @@ window.hideFilterOverlay = function() {
 
     // Functie om de actieve filters UI bij te werken
     // target: 'overlay' (menu tags), 'header' (top chips), or 'both'
-    // Meet de werkelijke hoogte van de header en zet hem in de CSS-variabele.
-    // De header groeit met het aantal actieve filters en op een telefoon met
-    // een notch door de statusbalk. Kaart, lijst en bottom sheet leiden hun
-    // positie af van --header-height, dus die moet altijd kloppen.
+    // De hoogte van de header wordt door CSS bepaald: 60px, of 96px met
+    // chipsbalk, plus de statusbalk. Die staat in --header-height en daar
+    // leiden kaart, lijst en bottom sheet hun positie van af.
+    // Deze functie hertekent de kaart zodra die hoogte verandert; hij zet
+    // de variabele niet, want dat zou de header in een lus brengen.
     window.syncHeaderHeight = function () {
-        const headerEl = document.querySelector('.svr-header');
-        if (!headerEl) return;
-        const h = Math.round(headerEl.getBoundingClientRect().height);
-        if (!h) return;
-        document.documentElement.style.setProperty('--header-height', h + 'px');
         if (map && !isDesktopView()) {
             try { map.invalidateSize({ pan: false }); } catch (err) { /* noop */ }
+        }
+        // Bij een gewijzigde headerhoogte moet het openstaande sheet zich
+        // opnieuw meten, anders blijft hij op de oude hoogte staan.
+        if (window.mobileSheet && typeof window.mobileSheet.applySnap === 'function') {
+            const state = window.mobileSheet.getState();
+            if (state && state !== 'collapsed') {
+                window.mobileSheet.applySnap(state, { silent: true });
+            }
         }
     };
     window.addEventListener('resize', window.syncHeaderHeight);
@@ -1195,8 +1199,9 @@ window.hideFilterOverlay = function() {
     let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
 
     // --- Meten van de snap-punten in px ---
-    // De hoogtes staan als CSS-variabelen. JS leest ze uit in plaats van
-    // ze te herhalen, zodat CSS en JS nooit uit elkaar kunnen lopen.
+    // De hoogte van het volledig openstaande sheet wordt aan het element
+    // gemeten, zodat een calc() in de CSS niet uitgerekend hoeft te worden
+    // en het sheet automatisch meebeweegt als de header groeit.
     function vh() {
         return window.innerHeight;
     }
