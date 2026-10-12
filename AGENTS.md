@@ -12,22 +12,29 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
-## Status (bijgewerkt t/m v1.7.11)
+## Status (bijgewerkt t/m v1.7.39)
 
 **Klaar en op het toestel getest**
 
-- Bottom sheet met drie niveaus, Komoot-achtig: balk (74px, handgreep + aantal campings), tussenstand (230px, één camping), volledige lijst.
+- Bottom sheet met drie niveaus, Komoot-achtig: balk (74px, handgreep + aantal campings), tussenstand (gemeten hoogte van een tegel, één camping), volledige lijst.
 - Vegen regelt beide richtingen; een snelle veeg verplaatst precies één stand.
 - Scrollen werkt in de volle lijst; vegen omlaag vanaf de bovenkant neemt het sheet over.
 - Het sheet volgt de header via `top: var(--header-height)` en `height: auto`, dus het sluit altijd aan.
-- Detailpagina, filter- en favorieten-overlay staan boven het sheet; de backknop sluit eerst het sheet.
-- Filteren houdt de zoekopdracht aan i.p.v. het veld te wissen (afwijking t.o.v. B en de andere varianten).
+- Detailpagina, filter- en favorieten-overlay staan boven het sheet; de backknop sluit eerst het sheet. De stand van het sheet over een detailpagina heen wordt onthouden (`mobileSheet.rememberState()`) en hersteld in `onpopstate` (`restoreState()`), dus na sluiten van de detail staat het sheet weer op dezelfde stand, inclusief de tussenstand met de geselecteerde camping (`collapse({ keepSelection: true })`).
+- Filteren houdt de zoekopdracht aan i.p.v. het veld te wissen (afwijking t.o.v. B en de andere varianten). Dat geldt ook voor 'Wis filters' (`resetFilters`) en voor het weghalen van één filterchip (`removeFilterByGuid`): de plaatsnaam blijft staan.
 - `#list-container` wordt op mobiel niet meer gebruikt; `renderResults` vult `#sheet-list`.
+- Marker-tap op mobiel (Fase 5): het sheet gaat naar 'half' en toont de **lijsttegel** van de aangeraakte camping (`data-camping-id` + `.sheet-item-active`, tegen de header aan gescrolld in `#sheet-list`). De balk-titel blijft het aantal campings. De marker krijgt een ring eromheen (buitenring in SVR-geel `#FDCC01`) plus gloed, en de kaart schuift met `panInside` zodat de marker boven het sheet blijft. Op mobiel wordt **geen popup** meer getoond; desktop houdt de popup. De highlight wordt gereset zodra het sheet onder 'half' komt (vegen naar beneden), bij een tweede tik op dezelfde marker (afwisselen: de ring weg, het kaartje niet meer oplicht en het sheet gaat terug naar de balk) en bij nieuwe resultaten. Bij verder vegen naar 'vol' blijft de tegel in beeld: `applySnap('vol')` zet de scrollTop dan niet op 0 maar lijmt de geselecteerde tegel aan de bovenkant.
+- De hoogte van de tussenstand wordt na een marker-tap gemeten: `mobileSheet.fitHalfToCard(card)` zet `--sheet-half` op handgreep + header + padding + de hoogte van díe ene tegel, zodat er nooit een stuk van de volgende tegel onder zichtbaar is. De CSS-waarde (150px) is alleen de terugvalwaarde. Bij 'half' is er geen backdrop meer, want die maakte de kaart donker.
+- De Android-backknop herlaadde de pagina na een plaatszoekopdracht, waardoor de zoekplaats uit het zoekveld verdween. Oorzaak: de eerste terugdruk wordt door het sheet opgeconsumeerd zonder dat er een history-entry voor in de plaats komt; de lijst is dan opgescheept en de volgende druk herlaadt. Opgelost doordat `performSearch` op mobiel een entry met `__svrSearch` erbij pusht (bij herhaald zoeken/filteren dezelfde entry vervangen, zodat de stapel niet groeit).
+- De knop ''naar boven'' (#scroll_top_btn) wordt op mobiel alleen getoond als het sheet op ''vol'' staat én er meer dan 300px gescrolld is; pplySnap verbergt hem bij elke andere stand. Zonder die voorwaarde verscheen hij al in de tussenstand en bleef hij hangen na het omlaag vegen.
+- De balk op mobiel toont na een zoekopdracht hoeveel campings er echt in de buurt liggen: `relevantCampingLabel` (stralen 15/25/50/100 km, stap naar een grotere straal zodra er minder dan 5 binnen zitten). Alleen de tekst in de balk verandert; de lijst en de kaart tonen bewust alle resultaten, die binnen een straal van de API tot 500 km kunnen liggen. Bij de initiële lading (geen zoekopdracht) blijft het kale aantal staan: `renderResults(..., { showRelevance: false })`.
+- 'Toepassen' in het filterpaneel sloot het paneel niet na een eerste tik op mobiel: het vroege return in `onpopstate` (sheet dichtdrukken) overtrof de tak die het filteroverlay sluit. Opgelost door de overlays daar ook te sluiten, en door `closeFilterOverlay` eerst visueel te sluiten en pas daarna `history.back()` te doen.
 
-**Nog te doen**
 
-- **Fase 4** — de lijst filteren op het zichtbare kaartgebied bij `map.on('moveend')`, ~350ms debounce, sorteren op afstand tot het kaartmidden. Nu toont de lijst alle campings ongeacht het kaartgebied.
-- **Fase 5** — marker-tap op mobiel: sheet naar 'half', camping in de lijst oplichten en naartoe scrollen (`data-camping-id` staat al op de kaartjes). Desktop houdt de popup.
+**Niet doorgezet**
+
+- **Fase 4** — de lijst filteren op het zichtbare kaartgebied bij `map.on('moveend')`. In v1.7.14 gebouwd, maar na testen op de telefoon verwijderd in v1.7.15: het aantal in de balk (`410 van 889 campings`) blijkt voor een gebruiker onverklaarbaar, zeker omdat een deel van de campings in clusters op de kaart zit. De lijst toont weer alle zoekresultaten. Moet dit later terug, dan is `map.getBounds()` + sortering op `map.distance` naar het midden het uitgangspunt, maar dan met een duidelijker label (bijv. "410 campings in beeld") of een eigen knop.
+
 
 **Ongetest gebleven** (alleen statisch gecontroleerd, geen browser beschikbaar)
 
@@ -196,7 +203,7 @@ Alles staat in één IIFE: `// [SECTION: MOBILE_BOTTOM_SHEET]` in `js/app.js`, d
 | --- | --- | --- |
 | `is-collapsed` | 0 | niets; de kaart vult het scherm |
 | `is-peek` | `--sheet-peek` (74px) | handgreep + titel met aantal campings |
-| `is-half` | `--sheet-half` (230px) | titel + één camping |
+| `is-half` | `--sheet-half` (terugval 150px, anders gemeten) | titel + precies één camping |
 | `is-vol` | `top` tot `bottom: 0` | de volle lijst |
 
 Het sheet heeft **geen `--sheet-full`**: `height: auto` met `top: var(--header-height)` en `bottom: 0`. Zo volgt het de header automatisch en kan de hoogte niet uitlopen op een oude waarde.
@@ -211,9 +218,10 @@ Het sheet heeft **geen `--sheet-full`**: `height: auto` met `top: var(--header-h
 
 **Gedragingen die je niet per ongeluk mag terugdraaien:**
 
-- Het sheet opent zichzelf op 'peek' zodra er resultaten zijn (in `renderResults`), behalve als er een paneel open staat.
-- De eerste back-druk sluit alleen het sheet; pas de volgende navigeert verder (`onpopstate`).
+- Het sheet staat altijd op 'peek' zodra er nieuwe resultaten zijn (in `renderResults`), behalve als er een paneel open staat. Dus ook als het al op 'half' of 'vol' stond: een nieuwe zoekopdracht, het kruisje (`resetSearch`) en filters toepassen/wissen zetten het terug op de balk. Voorheen stond de sheet dan blijfhalf of vol, zonder reden.
+- De eerste back-druk zet het sheet terug op de balk (`open('peek')`, niet helemaal dicht, want de balk toont het aantal campings); pas de volgende navigeert verder (`onpopstate`).
 - De zoekknop `#toggleView` bestaat niet meer op mobiel; hij is uit de stapel verwijderd en de klik-handler is desktop-only.
+- `BACKDROP_SNAPS = ['vol']`: geen backdrop bij 'half'. Die lag over de hele kaart (`inset: 0`) en maakte die donker zodra het sheet omhoog kwam.
 
 ---
 
@@ -242,7 +250,10 @@ Gebruik dus **`obj.properties.name`**, **`obj.properties.city`**, **`obj.geometr
 - Zoeken: `normalizeSearchText` (r10), `getCampingNameMatches` (r23), `campingSearchIndex` (opgebouwd in `loadStaticCampsites`), `getSuggestionsLocal` (plaatsen 📍 eerst, dan campingnamen ⛺)
 - `window.performSearch` (~r2062): `_searchIntent` = `'place'`/`'camping'`; camping-suggestie → direct `renderCampingResults`; geocoding mislukt → fallback op campingnamen (offline-proof)
 - `renderCampingResults` (r1236), `getPlaceSearchViewBounds` (r1221), `centroidOf` (r1187), single-match `map.fitBounds`
-- `renderResults` (~r2666): lijstkaarten (naam klikbaar naar detail) + markers, gebatcht
+- `renderResults` (~r2666): lijstkaarten (naam klikbaar naar detail) + markers, gebatcht. De kaart-HTML staat in `buildCampingCard(obj)`.
+- `buildCampingMarker(obj)`: bindt de popup **alleen op desktop**; op mobiel een click-handler naar `selectCampingOnMobile(marker, obj)`. De marker bewaart `marker.camping = obj`.
+- `selectCampingOnMobile(marker, obj)`: het pinnetje blijft het originele Leaflet-icoon, dus **geen `setIcon`** (dat gaf of een relatieve url = broken image, of een kleiner icoon). De herkenning is een inline `style.filter` (gloed) op `marker._icon` plus een losse ringmarker (`campingRingIcon()`, 38 bij 38, anchor 18.5/50) in `top10Layer`, zodat die nooit zelf geclusterd wordt. **Alle ringstijlen staan inline in de html van de divIcon**, niet in local_style.css: zo kan een niet-bijgewerkt stylesheet de ring nooit onzichtbaar maken. Verder: het kaartje via `[data-camping-id]` met `.sheet-item-active`, titel ongemoeid, `open('half')` en `map.panInside(latlng, { paddingBottomRight: [0, --sheet-half + 12] })`.
+- `alignCardToTop(card)` (in de sheet-IIFE, ook beschikbaar als `window.mobileSheet.alignCardToTop`): zet het kaartje tegen de header met `scrollTop += (cardRect.top - listRect.top)`, dus op de werkelijke geometrie en niet op `offsetTop`. Aangeroepen 360ms na `open('half')`, als de sheet-stand en dus de hoogte van het scrollgebied definitief zijn, en in `applySnap('vol')` wanneer er een `.sheet-item-active` is (anders reset die de scrollTop naar 0).
 - Detail: `window.showSVRDetailPage` (~r1536), hartje `id="heart_{id}"` → `window.toggleSVRFavorite`
 - Panelen: `window.openRightPanel(type)` / `window.closeRightPanel()`, `onpopstate` — `type` ∈ `detail`/`filter`/`favorites`
 

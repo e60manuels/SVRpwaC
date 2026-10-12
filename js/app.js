@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.13"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.40"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -199,7 +199,7 @@ function getCampingNameMatches(q) {
 
             // Direct renderen (gebruik skipFitBounds om verspringen te voorkomen bij start)
             window.skipFitBounds = true;
-            renderResults(objects, startLat, startLng);
+            renderResults(objects, startLat, startLng, { showRelevance: false });
             window.skipFitBounds = false;
             
             window.hasDataOnScreen = true;
@@ -624,14 +624,13 @@ window.hideFilterOverlay = function() {
     }
 };
 
-    window.closeFilterOverlay = function() { 
-        // If we are in the 'filters' or 'detail' history state, going back will trigger onpopstate
-        // which will call hideFilterOverlay() or handle the detail close animation.
+    window.closeFilterOverlay = function() {
+        // Visueer eerst sluiten, daarna de history-entry opruimen. De
+        // popstate-tak die het overlay sluit komt er namelijk niet altijd:
+        // op mobiel kan het vroege return voor het sheet die overtreffen.
+        window.hideFilterOverlay();
         if (history.state && (history.state.view === 'filters' || history.state.view === 'detail')) {
             history.back();
-        } else {
-            // Fallback if state is already gone
-            window.hideFilterOverlay();
         }
     };
     backdrop.onclick = window.closeFilterOverlay;
@@ -1088,8 +1087,8 @@ window.hideFilterOverlay = function() {
         // Update BEIDE UI locaties bij handmatige verwijdering
         updateActiveFiltersUI(selected, 'both');
 
-        // Wis zoekveld: filteractie overschrijft eerdere zoekopdracht.
-        $searchInput.val(''); $('#searchResetBtn').hide();
+        // De zoekopdracht blijft staan: iemand die één filter weghaalt wil de
+        // plaatsnaam er gewoon houden om zo een ander filter voor te zetten.
         window.performSearch(true);
     };
 
@@ -1159,9 +1158,11 @@ window.hideFilterOverlay = function() {
         }
 
         window.closeFilterOverlay();
-        // Wis zoekveld: filterwis overschrijft eerdere zoekopdracht.
-        $searchInput.val(''); $('#searchResetBtn').hide();
-        window.performSearch(true); 
+        // Ook bij 'Wis filters' blijft de zoekopdracht staan: filters
+        // weghalen is geen verzoek om de plaatsnaam te vergeten. Vroeger
+        // werd het zoekveld hier gewist en sprong performSearch op een leeg
+        // veld naar de huidige positie.
+        window.performSearch(true);
     };
 
     // Voeg click handler toe aan de reset knop
@@ -1193,10 +1194,14 @@ window.hideFilterOverlay = function() {
     }
 
     const SNAP_ORDER = ['collapsed', 'peek', 'half', 'vol'];
-    const BACKDROP_SNAPS = ['half', 'vol'];
+    // Geen backdrop bij 'half': die lag over de hele kaart en maakte die
+    // donker zodra het sheet omhoog kwam. Alleen bij de volledig openstaande
+    // lijst is een dimming nuttig, want dan is de lijst het scherm.
+    const BACKDROP_SNAPS = ['vol'];
 
     let state = 'collapsed';      // huidige snap
     let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
+    let stateBeforePanel = null;  // stand voor een detail-/filterpaneel
 
     // --- Meten van de snap-punten in px ---
     // De hoogte van het volledig openstaande sheet wordt aan het element
@@ -1248,6 +1253,17 @@ window.hideFilterOverlay = function() {
         const options = opts || {};
         state = snap;
 
+        // Zodra het sheet niet meer in de tussenstand staat, is de
+        // geselecteerde camping niet meer zichtbaar en hoort de highlight
+        // weg. Anders blijft er een ring op de kaart staan zonder context.
+        // Uitzondering: bij het openen van een paneel (detail/filter) wordt
+        // 'collapsed' gebruikt terwijl de gebruiker er straks gewoon mee
+        // verdergaat, dus dan blijft de selectie staan.
+        if (!options.keepSelection && (snap === 'peek' || snap === 'collapsed') &&
+            typeof window.clearSelectedCamping === 'function') {
+            window.clearSelectedCamping();
+        }
+
         sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed', 'is-dragging');
         sheet.classList.add('is-' + snap);
         sheet.setAttribute('aria-hidden', snap === 'collapsed' ? 'true' : 'false');
@@ -1271,17 +1287,31 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
+        // De knop 'naar boven' heeft alleen nut als de lijst echt openstaat.
+        // Bij het omlaag vegen vanuit 'half' of 'vol' moet hij dus meteen
+        // verdwijnen, ook al is de lijst nog ver naar beneden gescrolld.
+        if (!isDesktopView() && typeof window.jQuery === 'function') {
+            const topBtn = window.jQuery('#scroll_top_btn');
+            if (snap === 'vol') topBtn.toggle(!!(listEl && listEl.scrollTop > 300));
+            else topBtn.removeClass('visible').hide();
+        }
+
         updateListTouchAction();
 
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
         }
 
-        // De volle lijst begint altijd bovenaan. Anders sta je bij het
+        // De volle lijst begint normaal bovenaan. Anders sta je bij het
         // openen van 'vol' al halverwege een lijst die nog naar boven
         // moet, wat het terugvegen naar de kaart onnodig lastig maakt.
-        if (snap === 'vol' && listEl && listEl.scrollTop > 0) {
-            listEl.scrollTop = 0;
+        // Uitzondering: is er een camping geselecteerd (marker-tap), dan
+        // moet die blijven staan — anders verliest de gebruiker hem zodra
+        // hij verder omhoog veegt.
+        if (snap === 'vol' && listEl) {
+            const activeCard = listEl.querySelector('.sheet-item-active');
+            if (activeCard) alignCardToTop(activeCard);
+            else if (listEl.scrollTop > 0) listEl.scrollTop = 0;
         }
         updateListTouchAction();
     }
@@ -1290,14 +1320,41 @@ window.hideFilterOverlay = function() {
         return state !== 'collapsed';
     }
 
+    // Meet de hoogte die nodig is voor precies één kaartje: handgreep +
+    // header + de padding boven het kaartje + het kaartje zelf. Zo staat er
+    // nooit een stuk van de volgende camping onder, ongeacht hoe hoog dat
+    // ene kaartje uitvalt (lange naam = twee regels). De waarde wordt op
+    // :root gezet, zodat de CSS-transform, de snap-drempels en de
+    // panInside-padding allemaal dezelfde waarde gebruiken.
+    function fitHalfToCard(card) {
+        const content = sheet.querySelector('.mobile-sheet-content');
+        if (!content || !card) return;
+        const padTop = parseFloat(getComputedStyle(listEl).paddingTop) || 0;
+        const cardH = card.getBoundingClientRect().height;
+        if (!cardH) return;
+        const px = Math.round(content.offsetTop + padTop + cardH + 8);
+        document.documentElement.style.setProperty('--sheet-half', px + 'px');
+    }
+
+    // Schuift de lijst zodat de bovenkant van `card` exact tegen de bovenkant
+    // van het scrollgebied staat. Bewust op de werkelijke geometrie
+    // (getBoundingClientRect) en niet op offsetTop: daarmee maakt het niet uit
+    // wat de offsetParent is of hoeveel van het kaartje er zichtbaar is.
+    function alignCardToTop(card) {
+        if (!card || !listEl) return;
+        const delta = card.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+        if (Math.abs(delta) < 1) return;
+        listEl.scrollTop += delta;
+    }
+
     function open(snap) {
         if (isDesktopView()) return;
         const target = snap || lastOpenSnap || 'peek';
         applySnap(target);
     }
 
-    function collapse() {
-        applySnap('collapsed');
+    function collapse(opts) {
+        applySnap('collapsed', opts);
     }
 
     function toggle() {
@@ -1484,6 +1541,22 @@ window.hideFilterOverlay = function() {
     applySnap('collapsed', { silent: true });
     if (!isDesktopView()) applySnap('peek', { silent: true });
 
+    // Onthoudt en herstelt de stand van het sheet over een paneel heen
+    // (detailpagina, filters, favorieten): die klappen het sheet dicht om
+    // ruimte te maken, maar de gebruiker wil daarna precies verder waar hij
+    // was, inclusief de tussenstand met de geselecteerde camping.
+    function rememberState() {
+        if (isDesktopView() || !isOpen()) return;
+        stateBeforePanel = state;
+    }
+
+    function restoreState() {
+        if (isDesktopView() || !stateBeforePanel) return;
+        const target = stateBeforePanel;
+        stateBeforePanel = null;
+        if (state !== target) applySnap(target);
+    }
+
     // Publieke API voor de rest van de app
     window.mobileSheet = {
         open: open,
@@ -1491,6 +1564,10 @@ window.hideFilterOverlay = function() {
         toggle: toggle,
         setTitle: setTitle,
         applySnap: applySnap,
+        fitHalfToCard: fitHalfToCard,
+        alignCardToTop: alignCardToTop,
+        rememberState: rememberState,
+        restoreState: restoreState,
         isOpen: isOpen,
         getState: function () { return state; }
     };
@@ -1667,7 +1744,7 @@ function renderCampingResults(campings, opts) {
         // mét de rode punaise op het zoekcentrum en zonder buren te tekenen.
         placeSearchMarker(sLat, sLng);
         window.skipFitBounds = true;
-        renderResults(objects, sLat, sLng);
+        renderResults(objects, sLat, sLng, { showRelevance: true });
         window.skipFitBounds = false;
         const viewBounds = getPlaceSearchViewBounds(sLat, sLng);
         window.lastMapBounds = viewBounds;
@@ -1676,7 +1753,7 @@ function renderCampingResults(campings, opts) {
         }
     } else {
         placeSearchMarker(sLat, sLng);
-        renderResults(objects, sLat, sLng);
+        renderResults(objects, sLat, sLng, { showRelevance: true });
     }
 
     window.hasDataOnScreen = true;
@@ -2036,7 +2113,10 @@ $('#scroll_top_btn').on('click', function() {
     if (!sheetList) return;
     sheetList.addEventListener('scroll', function () {
         if (isDesktopView()) return;
-        if (sheetList.scrollTop > 300) {
+        // Alleen in de volledig openstaande lijst heeft de knop nut: in de
+        // balk of de tussenstand is er niets om naar boven te scrollen.
+        const sheetOpen = window.mobileSheet && window.mobileSheet.getState() === 'vol';
+        if (sheetOpen && sheetList.scrollTop > 300) {
             $('#scroll_top_btn').addClass('visible').show();
         } else {
             $('#scroll_top_btn').removeClass('visible').hide();
@@ -2143,10 +2223,13 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
         return; // Vroeg terugkeren, rest van de functie is mobile-only
     }
 
-    // Mobiel: klap het bottom sheet dicht zodat de detailpagina de ruimte krijgt.
-    // Bij sluiten van de detail herstelt onpopstate de lijst weer.
+    // Mobiel: klap het bottom sheet dicht zodat de detailpagina de ruimte krijgt,
+    // maar onthoud de stand: bij sluiten van de detail (onpopstate) wordt die
+    // hersteld. Ook de selectie blijft staan, dus na sluiten zie je dezelfde
+    // camping weer in de tussenstand.
     if (!isDesktop && window.mobileSheet) {
-        window.mobileSheet.collapse();
+        window.mobileSheet.rememberState();
+        window.mobileSheet.collapse({ keepSelection: true });
     }
 
     // CRITICAL FIX: Explicitly remove transform property and force reflow
@@ -2262,15 +2345,31 @@ window.onpopstate = (e) => {
     const splashScreen = document.getElementById('detail-splash');
     const filterOverlay = document.getElementById('svr-filter-overlay');
 
-    // ---- Mobiel: eerste back drukt eerst het bottom sheet dicht ----
+    // ---- Mobiel: eerste back drukt het sheet terug op de balk ----
     // Alleen als er geen detail/filter/favorieten open is. Zo raakt een
     // gebruiker bij het sluiten van het sheet nooit onbedoeld de app uit.
+    // Niet helemaal dichtklappen: de balk toont het aantal campings en moet
+    // zichtbaar blijven, net als na het omlaag vegen.
     if (!isDesktopView() && window.mobileSheet && window.mobileSheet.isOpen()) {
         const v = e.state && e.state.view;
         const panelOpen = (v === 'detail' || v === 'filters' || v === 'favorites');
         if (!panelOpen) {
-            window.mobileSheet.collapse();
+            window.mobileSheet.open('peek');
             isListView = false;
+            // Ook de eventueel nog openstaande overlays moeten hier sluiten.
+            // Verderop in deze functie gebeurt dat ook, maar daar komen we
+            // niet meer door dit vroege return. Zonder deze regels bleef het
+            // filterpaneel open na 'Toepassen' en moest de gebruiker een
+            // tweede keer tikken (de history-entry is dan al verbruikt, en
+            // closeFilterOverlay valt dan terug op hideFilterOverlay).
+            const openFilterEl = document.getElementById('svr-filter-overlay');
+            if (openFilterEl && openFilterEl.classList.contains('open')) {
+                window.hideFilterOverlay();
+            }
+            const openFavEl = document.getElementById('svr-favorites-overlay');
+            if (openFavEl && openFavEl.classList.contains('open')) {
+                window.hideFavoritesOverlay();
+            }
             // De state waar we nu op staan blijft geldig; niets terugpushen.
             return;
         }
@@ -2399,6 +2498,13 @@ window.onpopstate = (e) => {
                 detailOverlay.style.display = 'none';
                 if (backdrop && !filterOverlay.classList.contains('open')) backdrop.style.display = 'none';
             }, 400);
+
+            // Terug op de kaart: zet het sheet terug in de stand van vóór de
+            // detailpagina (bv. 'half' met de geselecteerde camping). Dit
+            // gebeurt hier en niet in handleDetailBack, omdat de eerste
+            // back-druk hierboven anders als "sheet dicht" wordt
+            // geïnterpreteerd.
+            if (window.mobileSheet) window.mobileSheet.restoreState();
         }
     } else {
         // Fallback if state is null (e.g., initial page load or unmanaged history entry)
@@ -2775,8 +2881,18 @@ window.performSearch = async function(forceAPI = false) {
         objects.sort((a, b) => a.distM - b.distM);
         window.staticCampsites = objects;
         window.skipFitBounds = false;
-        renderResults(objects, sLat, sLng);
+        renderResults(objects, sLat, sLng, { showRelevance: true });
         window.hasDataOnScreen = true;
+
+        // Zorg dat er op mobiel een history-entry bovenop ligt waarop de
+        // Android-backknop kan landen. Zonder die entry is de lijst na één
+        // terugdruk (die het sheet sluit) al bij het laatste entry, en dan
+        // herlaadt de volgende druk de pagina: de zoekopdracht in het
+        // zoekveld is dan weg. Bij herhaald zoeken/filteren vervangen we
+        // dezelfde entry, zodat de stapel niet groeit.
+        if (!isDesktopView() && !(history.state && history.state.__svrSearch)) {
+            history.pushState({ view: 'map', __svrSearch: true }, "", window.location.pathname);
+        }
     } catch (e) {
         logDebug("Zoekfout: " + e.message);
     } finally {
@@ -3249,6 +3365,7 @@ function buildCampingMarker(obj) {
     const safeName = btoa(unescape(encodeURIComponent(p.name)));
     const marker = L.marker([lat, lng]);
     marker.objId = obj.id; // Store ID for reliable lookup
+    marker.camping = obj;
 
     const address = p.address ? `${p.address}, ${p.city}` : p.city;
     // Bereken afstand: bij normale zoekopdracht vanaf het zoekcentrum, in favorieten-context
@@ -3272,8 +3389,122 @@ function buildCampingMarker(obj) {
         </div>
     </div>`;
 
-    marker.bindPopup(popup);
+    // Desktop: popup bij marker-tap. Mobiel: geen popup, maar het sheet gaat
+    // naar 'half' met de camping oplicht in de lijst en op de kaart
+    // (Fase 5). De popup zou anders boven het sheet staan.
+    if (isDesktopView()) {
+        marker.bindPopup(popup);
+    } else {
+        marker.on('click', function () { selectCampingOnMobile(marker, obj); });
+    }
     return marker;
+}
+
+// === MARKER-TAP OP MOBIEL (fase 5) ===
+// Het pinnetje zelf blijft het originele Leaflet-icoon. De herkenning is een
+// losse ringmarker op dezelfde positie plus een gloed op het icoon-element.
+let selectedCampingMarker = null;
+let selectedCampingRing = null;
+
+// Alle stijlen staan inline in de html van de divIcon. Zo hangt de ring niet
+// aan local_style.css: die hoeft dan niet (nog) door de service worker te
+// komen en een niet-geladen stylesheet kan de ring nooit onzichtbaar maken.
+function campingRingIcon() {
+    // Eén vak van 38 bij 38, met beide ringen erin gecentreerd, zodat ze
+    // perfect concentrisch zijn. iconAnchor zet het middelpunt van dat vak
+    // exact op het witte puntje van het pinnetje: dat zit op (12.5, 8.5) in
+    // het icoon van 25 bij 41 met anchor (12, 41), dus offset (0.5, -32.5)
+    // t.o.v. de ankerpositie.
+    const box = 'position:absolute;border-radius:50%;box-sizing:border-box;';
+    return L.divIcon({
+        className: '',
+        html: '<div style="' + box + 'left:0;top:0;width:38px;height:38px;border:3px solid #FDCC01;"></div>' +
+              '<div style="' + box + 'left:6px;top:6px;width:26px;height:26px;border:3px solid #008AD3;"></div>',
+        iconSize: [38, 38],
+        iconAnchor: [18.5, 50]
+    });
+}
+
+window.clearSelectedCamping = function () {
+    if (selectedCampingRing) {
+        top10Layer.removeLayer(selectedCampingRing);
+        selectedCampingRing = null;
+    }
+    if (selectedCampingMarker) {
+        if (selectedCampingMarker._icon) selectedCampingMarker._icon.style.filter = '';
+        selectedCampingMarker = null;
+    }
+    const card = document.querySelector('#sheet-list .sheet-item-active');
+    if (card) card.classList.remove('sheet-item-active');
+};
+
+function sheetHalfHeightPx() {
+    const raw = getComputedStyle(document.documentElement)
+        .getPropertyValue('--sheet-half').trim();
+    const n = parseFloat(raw);
+    return isNaN(n) ? 176 : n;
+}
+
+function selectCampingOnMobile(marker, obj) {
+    if (isDesktopView() || !window.mobileSheet) return;
+// Nogmaals tikken op dezelfde marker heft de selectie weer op: de ring
+    // verdwijnt, het kaartje in de lijst licht niet meer op en het sheet gaat
+    // terug naar de balk. Niet naar 'collapsed': de balk moet altijd zichtbaar
+    // blijven, want hij toont het aantal campings. (Grotere anchorY
+    // verplaatst het element omhoog, dus "iets lager" betekent een kleinere
+    // anchorY.)
+    if (selectedCampingMarker === marker) {
+        window.clearSelectedCamping();
+        window.mobileSheet.open('peek');
+        return;
+    }
+
+    window.clearSelectedCamping();
+    selectedCampingMarker = marker;
+    if (marker._icon) {
+        marker._icon.style.filter = 'drop-shadow(0 0 5px #008AD3) drop-shadow(0 0 2px #008AD3)';
+    }
+    selectedCampingRing = L.marker(marker.getLatLng(), {
+        icon: campingRingIcon(),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 500
+    });
+    top10Layer.addLayer(selectedCampingRing);
+
+    const sheetList = document.getElementById('sheet-list');
+    let selectedCard = null;
+    if (sheetList) {
+        selectedCard = sheetList.querySelector('.camping-card[data-camping-id="' + marker.objId + '"]');
+        if (selectedCard) selectedCard.classList.add('sheet-item-active');
+    }
+
+    // De titel blijft het aantal campings: het sheet toont de lijsttegel van de
+    // aangeraakte camping, niet de naam in de balk.
+    // Eerst de hoogte van de tussenstand op de hoogte van dat ene kaartje
+    // afstemmen, anders blijft er een stuk van de volgende tegel onder staan.
+    if (selectedCard && window.mobileSheet.fitHalfToCard) {
+        window.mobileSheet.fitHalfToCard(selectedCard);
+    }
+    window.mobileSheet.open('half');
+
+    // Het scrollen gebeurt zodra het sheet op zijn stand staat; dán is de hoogte
+    // van het scrollgebied bekend en kan het kaartje exact tegen de header.
+    if (selectedCard && sheetList) {
+        window.setTimeout(function () {
+            window.mobileSheet.alignCardToTop(selectedCard);
+        }, 360);
+    }
+
+    // De kaart schuift zodat de marker netjes midden in het stuk kaart boven
+    // het sheet komt te staan. paddingBottomRight is precies de hoogte van
+    // het half openstaande sheet.
+    window.requestAnimationFrame(function () {
+        map.panInside(marker.getLatLng(), {
+            paddingBottomRight: [0, sheetHalfHeightPx() + 12],
+            animate: true
+        });
+    });
 }
 
 window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
@@ -3369,7 +3600,70 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
     setTimeout(() => { window.skipFitBounds = false; }, 4000);
 };
 
-function renderResults(objects, cLat, cLng) {
+function buildCampingCard(obj) {
+    const p = obj.properties, g = obj.geometry;
+    const lat = g.coordinates[1], lng = g.coordinates[0];
+    const safeName = btoa(unescape(encodeURIComponent(p.name)));
+    const distDisplay = window.suppressDistance && currentUserLatLng
+        ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
+        : (obj.distM / 1000).toFixed(1);
+    return `<div class="camping-card" data-camping-id="${obj.id}">
+            <div class="card-body">
+                <h3 class="camping-name-link" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;">${p.name}</h3>
+                <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</div>
+                ${window.suppressDistance && !currentUserLatLng ? '' : `<div class="card-distance"><i class="fa-solid fa-map-pin"></i> Afstand: ${distDisplay} km</div>`}
+            </div>
+            <div class="camping-actions">
+                <a href="#" class="action-btn btn-kaart" onclick="window.focusOnMarker(${lat},${lng}, '${obj.id}', map.getZoom()); return false;"><i class="fa-solid fa-map"></i> KAART</a>
+                <a href="#" class="action-btn btn-route" onclick="window.openNavHelper(${lat}, ${lng}, '${safeName}'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a>
+                <a href="#" class="action-btn btn-info" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a>
+            </div>
+        </div>`;
+}
+
+// Stralen (km) waarmee de balk beoordeelt hoeveel campings er werkelijk in
+// de buurt van de zoekplek liggen, en het minimum aantal waarmee een straal
+// "goed genoeg" is. De lijst en de kaart blijven álle resultaten tonen; dit
+// is alleen de tekst in de balk, zodat het aantal niet meer over 500 km
+// verspreid hoeft te gaan.
+const RELEVANCE_RADII_KM = [15, 25, 50, 100];
+const RELEVANCE_MIN_PER_RADIUS = 5;
+
+function relevantCampingLabel(objects, cLat, cLng) {
+    const total = objects.length;
+    if (total === 0) return 'Geen campings';
+    if (total === 1) return '1 camping';
+
+    const distances = [];
+    for (const o of objects) {
+        const c = o && o.geometry && o.geometry.coordinates;
+        if (c) distances.push(calculateDistance(cLat, cLng, c[1], c[0]) / 1000);
+    }
+    if (!distances.length) return total + ' campings';
+
+    const countWithin = (km) => {
+        let n = 0;
+        for (const d of distances) if (d <= km) n++;
+        return n;
+    };
+
+    for (const km of RELEVANCE_RADII_KM) {
+        const n = countWithin(km);
+        if (n >= RELEVANCE_MIN_PER_RADIUS) {
+            return n + (n === 1 ? ' camping' : ' campings') + ' binnen ' + km + ' km';
+        }
+    }
+
+    // Niets gevonden binnen de grootste straal: dat is relevante informatie,
+    // want de lijst toont verderop wél campings.
+    const lastKm = RELEVANCE_RADII_KM[RELEVANCE_RADII_KM.length - 1];
+    const lastCount = countWithin(lastKm);
+    if (lastCount === 0) return 'Geen campings binnen ' + lastKm + ' km';
+    return lastCount + ' campings binnen ' + lastKm + ' km';
+}
+
+function renderResults(objects, cLat, cLng, opts) {
+    window.clearSelectedCamping();
     markerCluster.clearLayers(); top10Layer.clearLayers(); $('#resultsList').empty();
     const sheetList = document.getElementById('sheet-list');
     if (sheetList) sheetList.innerHTML = '';
@@ -3377,6 +3671,7 @@ function renderResults(objects, cLat, cLng) {
     // Mobiel: het sheet toont dezelfde kaartjes; desktop houdt #list-container.
     const isMobileSheet = !isDesktopView() && !!sheetList;
     let shownCount = 0;
+    const shown = [];
 
     if (objects.length === 0) {
         const emptyHtml = '<div style="padding:20px;text-align:center;">Geen campings gevonden.</div>';
@@ -3385,8 +3680,9 @@ function renderResults(objects, cLat, cLng) {
         if (window.mobileSheet) {
             window.mobileSheet.setTitle('Geen campings');
             // Ook bij een leeg resultaat moet de melding zichtbaar zijn,
-            // anders lijkt het alsof er niets gebeurde.
-            if (!window.mobileSheet.isOpen() && !document.body.classList.contains('panel-open')) {
+            // anders lijkt het alsof er niets gebeurde. En ook hier gaat een
+            // nieuwe zoekopdracht terug naar de balk.
+            if (!document.body.classList.contains('panel-open')) {
                 window.mobileSheet.open('peek');
             }
         }
@@ -3407,29 +3703,13 @@ function renderResults(objects, cLat, cLng) {
         }
 
         shownCount++;
+        shown.push(obj);
 
         const lat = g.coordinates[1], lng = g.coordinates[0];
-        const safeName = btoa(unescape(encodeURIComponent(p.name)));
         const marker = buildCampingMarker(obj);
-        // Afstand voor de kaart-tegel (de marker-popup berekent zijn eigen afstand
-        // in buildCampingMarker, net als voorheen dezelfde logica).
-        const distDisplay = window.suppressDistance && currentUserLatLng
-            ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
-            : (obj.distM / 1000).toFixed(1);
         if (index < 10) { top10Layer.addLayer(marker); bounds.extend([lat, lng]); } else markerCluster.addLayer(marker);
 
-        const card = `<div class="camping-card" data-camping-id="${obj.id}">
-            <div class="card-body">
-                <h3 class="camping-name-link" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;">${p.name}</h3>
-                <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</div>
-                ${window.suppressDistance && !currentUserLatLng ? '' : `<div class="card-distance"><i class="fa-solid fa-map-pin"></i> Afstand: ${distDisplay} km</div>`}
-            </div>
-            <div class="camping-actions">
-                <a href="#" class="action-btn btn-kaart" onclick="window.focusOnMarker(${lat},${lng}, '${obj.id}', map.getZoom()); return false;"><i class="fa-solid fa-map"></i> KAART</a>
-                <a href="#" class="action-btn btn-route" onclick="window.openNavHelper(${lat}, ${lng}, '${safeName}'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a>
-                <a href="#" class="action-btn btn-info" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a>
-            </div>
-        </div>`;
+        const card = buildCampingCard(obj);
         $('#resultsList').append(card);
         if (sheetList) {
             sheetList.insertAdjacentHTML('beforeend', card);
@@ -3437,14 +3717,17 @@ function renderResults(objects, cLat, cLng) {
     });
 
     if (window.mobileSheet) {
+        const plainLabel = shownCount === 0
+            ? 'Geen campings'
+            : (shownCount + (shownCount === 1 ? ' camping' : ' campings'));
         window.mobileSheet.setTitle(
-            shownCount === 0 ? 'Geen campings' : (shownCount + (shownCount === 1 ? ' camping' : ' campings'))
-        );        // Nieuwe resultaten horen altijd zichtbaar te zijn. Was het sheet
-        // dichtgeklapt (bijv. door een detailpagina of een filter), open het
-        // dan op de balk zodat het aantal campings en de lijst zichtbaar
-        // worden. Bij een detailpagina blijft het dicht: daar wil je de
-        // resultaten niet meteen weer onder de vingers.
-        if (shownCount > 0 && !window.mobileSheet.isOpen() && !document.body.classList.contains('panel-open')) {
+            opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng) : plainLabel
+        );        // Nieuwe resultaten horen altijd zichtbaar te zijn, en dan op de
+        // balk: een nieuwe zoekopdracht, het kruisje of een filter zet het
+        // sheet terug op 'peek'. Stond het al open op 'half' of 'vol', dan
+        // bleef het daar zonder reden staan. Bij een detailpagina blijft het
+        // dicht: daar wil je de resultaten niet meteen weer onder de vingers.
+        if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
             window.mobileSheet.open('peek');
         }
     }

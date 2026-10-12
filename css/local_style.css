@@ -1077,9 +1077,11 @@
 :root {
     /* Drie niveaus, Komoot-achtig: een compacte balk met handgreep en
        titel, een tussenstand die precies één camping laat zien, en de
-       volle lijst. */
+       volle lijst. --sheet-half is een terugvalwaarde; na een marker-tap
+       zet JS er de gemeten hoogte van precies één kaartje in
+       (mobileSheet.fitHalfToCard). */
     --sheet-peek: 74px;
-    --sheet-half: 230px;
+    --sheet-half: 150px;
     /* Er is bewust geen --sheet-full: het sheet heeft height:auto en loopt
        van top: var(--header-height) tot bottom: 0. Zo volgt het de header
        automatisch en kan de hoogte niet uitlopen op een oude waarde. */
@@ -1209,6 +1211,10 @@
 
     #sheet-list {
         height: 100%;
+        /* Nodig zodat offsetTop van een kaartje t.o.v. de lijst geldt en niet
+           t.o.v. het sheet: JS gebruikt dat om het geselecteerde kaartje tegen
+           de header te zetten. */
+        position: relative;
         overflow-y: auto;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
