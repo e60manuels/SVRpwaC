@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.40"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.41"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1734,10 +1734,18 @@ function renderCampingResults(campings, opts) {
         renderCampingResults(nearestCampingsAround(oneLat, oneLng, 10));
         window.suppressDistance = false;
         window.suppressSearchMarker = false;
-        // Open de popup van de gekozen camping zodat duidelijk is welke match je
-        // hebt geselecteerd tussen de omringende markers (zelfde flow als de
-        // favorieten-KAART: pan naar de marker + popup na de fitBounds-animatie).
-        setTimeout(() => window.focusOnMarker(oneLat, oneLng, one.id), 300);
+        // Duidelijk maken welke camping de match is tussen de omringende
+        // markers. Op desktop: pan naar de marker en open de popup (zelfde flow
+        // als de favorieten-KAART). Op mobiel bestaat er geen popup, dus wordt
+        // de marker via selectCampingOnMobile geselecteerd: het sheet gaat naar
+        // de tussenstand met de tegel van de match, de marker krijgt de ring en
+        // de kaart schuift. Anders bleef het sheet op de balk met 10 campings
+        // staan zonder te tonen wát de gezochte camping is.
+        setTimeout(() => {
+            const isDesktop = isDesktopView();
+            window.focusOnMarker(oneLat, oneLng, one.id, isDesktop ? 16 : map.getZoom(),
+                { mobileSelect: !isDesktop });
+        }, 300);
     } else if (filtered.length === 1) {
         // Enkele match uit een andere route (bijv. plaats-zoekopdracht met één
         // resultaat): zoom rond deze camping zoals een plaatsnaam-zoekopdracht,
@@ -3507,9 +3515,16 @@ function selectCampingOnMobile(marker, obj) {
     });
 }
 
-window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
+// Zoekt de marker van een camping op en richt de kaart erop. Met
+// opts.mobileSelect wordt de marker op mobiel geselecteerd i.p.v. een popup
+// geopend (die bestaat daar niet): het sheet gaat dan naar de tussenstand met
+// de tegel van die camping, de marker krijgt de ring en de kaart schuift.
+window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) {
     const isDesktop = isDesktopView();
-    if (!isDesktop) {
+    const mobileSelect = !isDesktop && !!opts.mobileSelect;
+    // Bij mobileSelect geen state-switch: die zou het sheet eerst dichtklappen,
+    // terwijl het daarop direct weer in de tussenstand gaat (selectCampingOnMobile).
+    if (!isDesktop && !mobileSelect) {
         applyState({ view: 'map' });
     }
     // Op desktop: kaart is altijd zichtbaar, geen state-switch nodig
@@ -3538,7 +3553,10 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
     const openPopupAfterAnimation = () => {
         // Wait for map animation to complete before opening popup
         setTimeout(() => {
-            if (foundMarker) {
+            if (!foundMarker) return;
+            if (mobileSelect) {
+                selectCampingOnMobile(foundMarker, foundMarker.camping || null);
+            } else {
                 foundMarker.openPopup();
             }
         }, 300);
@@ -3555,8 +3573,16 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16) {
         } else {
             // Marker is in top10Layer (already visible, not clustered)
             // Pan to location with specified zoom, then open popup
-            map.setView(targetLatLng, targetZoom, { animate: true });
-            openPopupAfterAnimation();
+            // Bij mobileSelect niet inzoomen: selectCampingOnMobile schuift de
+            // kaart zelf (panInside) zodat de marker boven het openstaande sheet
+            // uitkomt. Alleen als de marker echt buiten beeld ligt is een
+            // setView nodig, want panInside kan dan alleen naar de rand schuiven.
+            if (mobileSelect && map.getBounds().pad(-0.05).contains(targetLatLng)) {
+                openPopupAfterAnimation();
+            } else {
+                map.setView(targetLatLng, targetZoom, { animate: true });
+                openPopupAfterAnimation();
+            }
         }
     } else {
         // Marker niet op de kaart: de camping + dichtstbijzijnde buren als markers

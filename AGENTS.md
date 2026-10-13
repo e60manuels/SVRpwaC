@@ -38,6 +38,7 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 
 **Ongetest gebleven** (alleen statisch gecontroleerd, geen browser beschikbaar)
 
+- Zoeken op **campingnaam** op mobiel (v1.7.41). `renderCampingResults(matches, { campingName: true })` had twee routes: meerdere matches gingen gewoon door `renderResults` (sheet werkte dus), maar bij **één** match ging het via de recursie naar `nearestCampingsAround` + `focusOnMarker`, en dat opende een popup — die bestaat op mobiel niet meer sinds Fase 5. Mobiel zag dus alleen een ingezoomde kaart met een sheet op de balk met "10 campings" en zonder te weten welke camping de match was. Nu geeft `renderCampingResults` op mobiel `{ mobileSelect: true }` mee aan `focusOnMarker`, dat dan `selectCampingOnMobile` aanroept: het sheet gaat naar 'half' met de tegel van de match, de marker krijgt de ring en de kaart schuift met `panInside` (dus zonder inzoomen, tenzij de marker echt buiten beeld ligt). Bij `mobileSelect` wordt `applyState({view:'map'})` overgeslagen, want die klapt het sheet eerst dicht terwijl het direct weer opent.
 - Scrollsoepelheid bij een lange lijst op een echt toestel.
 - Of de kaart verspringt bij het openen van het sheet.
 - Veilige randen op een iPhone.
