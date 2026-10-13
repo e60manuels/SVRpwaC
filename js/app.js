@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.41"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.46"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1215,6 +1215,48 @@ window.hideFilterOverlay = function() {
         return sheet.getBoundingClientRect().height || vh();
     }
 
+    // De balk is geen vaste hoogte: hij is precies zo hoog als de app-header
+    // (zoekveld + Android-statusbalk) MINUS de Android-navigatiebalk onderaan.
+    // Zo tellen balk en navigatiebalk op tot dezelfde hoogte als de header
+    // bovenaan, in plaats van dat de balk veel hoger is dan het zoekveld.
+    //
+    // De hoogte van de navigatiebalk haal je uit screen.height - innerHeight:
+    // dat verschil is exact het stuk scherm onder het venster. env(safe-area-
+    // inset-bottom) is hier niet bruikbaar: in de geïnstalleerde PWA geeft dat
+    // 36px terwijl er 48px navigatiebalk zichtbaar is, dus de balk zou 12px te
+    // hoog blijven. --header-height is wél een calc() en kan niet met parseFloat
+    // gelezen worden; een onzichtbaar meetelement op <html> levert de px-waarde.
+    // Dat element hangt bewust aan <html> en niet aan <body>, want body.has-filters
+    // overschrijft --header-height daar met de hogere variant mét chipsbalk.
+    const peekProbe = document.createElement('div');
+    peekProbe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;' +
+        'pointer-events:none;padding-top:var(--header-height)';
+    document.documentElement.appendChild(peekProbe);
+
+    let navBarPx = 0;
+
+    function measureNavBar() {
+        // Bij een openstaand toetsenbord is window.innerHeight niet verkleind
+        // maar visualViewport wel; dan zou de balk steeds mee bewegen.
+        if (window.visualViewport &&
+            window.visualViewport.height < window.innerHeight - 1) return;
+        const d = (window.screen.height || 0) - window.innerHeight;
+        if (d >= 0 && d <= 160) navBarPx = d;
+    }
+
+    function syncPeekHeight() {
+        measureNavBar();
+        const headerPx = parseFloat(getComputedStyle(peekProbe).paddingTop) || 0;
+        if (!headerPx) return;
+        // Ondergrens 48px: handgreep en titel moeten erin passen, en op deze
+        // telefoon is dit de waarde waarmee balk + navigatiebalk op 96px
+        // uitkomen: het venster is ~4px korter dan de zichtbare navigatiebalk,
+        // waardoor header − navBar op ~42px uitkomt. Bovengrens
+        // 74px: de oude, hogere balk.
+        const peek = Math.min(74, Math.max(48, Math.round(headerPx - navBarPx)));
+        document.documentElement.style.setProperty('--sheet-peek', peek + 'px');
+    }
+
     // sheetHeight() meet het element zelf. Het sheet loopt van
     // top: var(--header-height) tot bottom: 0, dus die hoogte is per definitie
     // de ruimte onder de header en volgt die automatisch.
@@ -1263,6 +1305,12 @@ window.hideFilterOverlay = function() {
             typeof window.clearSelectedCamping === 'function') {
             window.clearSelectedCamping();
         }
+
+        // De tussenstand toont precies één kaartje; de hoogte daarvan verschilt per
+        // camping (lange naam = extra regel). Daarom vlak voor het toepassen
+        // van de stand opnieuw meten, anders blijft de terugvalwaarde van de
+        // CSS staan en hangt er een stuk van de tegel af.
+        if (snap === 'half') fitHalfToVisibleCard();
 
         sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed', 'is-dragging');
         sheet.classList.add('is-' + snap);
@@ -1345,6 +1393,31 @@ window.hideFilterOverlay = function() {
         const delta = card.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
         if (Math.abs(delta) < 1) return;
         listEl.scrollTop += delta;
+    }
+
+    // Het eerste kaartje dat net zichtbaar is, of anders het eerste kaartje.
+    // Na een veeg terug vanaf de volle lijst kan de lijst namelijk gescrold
+    // zijn; dan moet de tussenstand het kaartje onderaan het schermpje tonen,
+    // niet het allereerste.
+    function firstVisibleCard() {
+        const listRect = listEl.getBoundingClientRect();
+        const cards = listEl.querySelectorAll('.camping-card');
+        for (const c of cards) {
+            if (c.getBoundingClientRect().bottom > listRect.top + 1) return c;
+        }
+        return cards[0] || null;
+    }
+
+    // Zet --sheet-half op de hoogte voor precies één kaartje. Na een
+    // marker-tap doet selectCampingOnMobile dat al voor het geselecteerde
+    // kaartje, maar bij een veeg vanaf de balk stond de tussenstand nog op de
+    // kale terugvalwaarde van 150px, waarvan een deel van de eerste tegel
+    // af bleef. Een kaartje met drie regels tekst is ~170px hoog, dus dat is
+    // geen theoretisch punt maar zichtbaar.
+    function fitHalfToVisibleCard() {
+        if (!listEl) return;
+        const card = listEl.querySelector('.sheet-item-active') || firstVisibleCard();
+        if (card) fitHalfToCard(card);
     }
 
     function open(snap) {
@@ -1534,10 +1607,15 @@ window.hideFilterOverlay = function() {
             document.body.classList.remove('sheet-collapsed', 'sheet-peek', 'sheet-half', 'sheet-vol');
             return;
         }
+        // De statusbalk- en navigatiebalk-inzet kan veranderen (rotatie, andere
+        // navigatiemodus), dus de balkhoogte opnieuw uitrekenen voordat het
+        // sheet op de juiste plek terechtkomt.
+        syncPeekHeight();
         sheet.style.transform = '';
     });
 
     // Start ingeklapt op desktop, op peek op mobiel.
+    syncPeekHeight();
     applySnap('collapsed', { silent: true });
     if (!isDesktopView()) applySnap('peek', { silent: true });
 

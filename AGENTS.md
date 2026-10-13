@@ -16,7 +16,7 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 
 **Klaar en op het toestel getest**
 
-- Bottom sheet met drie niveaus, Komoot-achtig: balk (74px, handgreep + aantal campings), tussenstand (gemeten hoogte van een tegel, één camping), volledige lijst.
+- Bottom sheet met drie niveaus, Komoot-achtig: balk (hoogte = header minus navigatiebalk, handgreep + aantal campings), tussenstand (gemeten hoogte van een tegel, één camping), volledige lijst.
 - Vegen regelt beide richtingen; een snelle veeg verplaatst precies één stand.
 - Scrollen werkt in de volle lijst; vegen omlaag vanaf de bovenkant neemt het sheet over.
 - Het sheet volgt de header via `top: var(--header-height)` en `height: auto`, dus het sluit altijd aan.
@@ -28,6 +28,7 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - De Android-backknop herlaadde de pagina na een plaatszoekopdracht, waardoor de zoekplaats uit het zoekveld verdween. Oorzaak: de eerste terugdruk wordt door het sheet opgeconsumeerd zonder dat er een history-entry voor in de plaats komt; de lijst is dan opgescheept en de volgende druk herlaadt. Opgelost doordat `performSearch` op mobiel een entry met `__svrSearch` erbij pusht (bij herhaald zoeken/filteren dezelfde entry vervangen, zodat de stapel niet groeit).
 - De knop ''naar boven'' (#scroll_top_btn) wordt op mobiel alleen getoond als het sheet op ''vol'' staat én er meer dan 300px gescrolld is; pplySnap verbergt hem bij elke andere stand. Zonder die voorwaarde verscheen hij al in de tussenstand en bleef hij hangen na het omlaag vegen.
 - De balk op mobiel toont na een zoekopdracht hoeveel campings er echt in de buurt liggen: `relevantCampingLabel` (stralen 15/25/50/100 km, stap naar een grotere straal zodra er minder dan 5 binnen zitten). Alleen de tekst in de balk verandert; de lijst en de kaart tonen bewust alle resultaten, die binnen een straal van de API tot 500 km kunnen liggen. Bij de initiële lading (geen zoekopdracht) blijft het kale aantal staan: `renderResults(..., { showRelevance: false })`.
+- De balk op mobiel is niet meer 74px vast, maar precies zo hoog als de app-header (zoekveld + statusbalk) **minus** de Android-navigatiebalk, zodat balk + navigatiebalk optellen tot dezelfde hoogte als de header bovenaan (v1.7.43). `syncPeekHeight` in de sheet-IIFE rekent dit uit en zet `--sheet-peek` als px-waarde, tussen 44 en 74px. Twee valkuilen: (1) `--sheet-half` en `--sheet-peek` moeten **px** blijven, want `halfHeight()`/`peekHeight()` lezen ze met `parseFloat` en een `calc()` levert daar `NaN` op; (2) `env(safe-area-inset-bottom)` is hier niet bruikbaar — in de geïnstalleerde PWA is dat 36px terwijl er 48px navigatiebalk zichtbaar is. `syncPeekHeight` haalt de balk daarom uit `window.screen.height - window.innerHeight`, met een overdracht als er een toetsenbord openstaat (anders beweegt de balk mee). De headerhoogte komt uit een onzichtbaar meetelement op `<html>`, niet op `<body>`, want `body.has-filters` overschrijft `--header-height` daar.
 - 'Toepassen' in het filterpaneel sloot het paneel niet na een eerste tik op mobiel: het vroege return in `onpopstate` (sheet dichtdrukken) overtrof de tak die het filteroverlay sluit. Opgelost door de overlays daar ook te sluiten, en door `closeFilterOverlay` eerst visueel te sluiten en pas daarna `history.back()` te doen.
 
 
@@ -203,7 +204,7 @@ Alles staat in één IIFE: `// [SECTION: MOBILE_BOTTOM_SHEET]` in `js/app.js`, d
 | Stand | Hoogte | Inhoud |
 | --- | --- | --- |
 | `is-collapsed` | 0 | niets; de kaart vult het scherm |
-| `is-peek` | `--sheet-peek` (74px) | handgreep + titel met aantal campings |
+| `is-peek` | `--sheet-peek` (JS, 44–74px) | handgreep + titel met aantal campings |
 | `is-half` | `--sheet-half` (terugval 150px, anders gemeten) | titel + precies één camping |
 | `is-vol` | `top` tot `bottom: 0` | de volle lijst |
 

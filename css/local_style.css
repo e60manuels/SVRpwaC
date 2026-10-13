@@ -1081,6 +1081,10 @@
        zet JS er de gemeten hoogte van precies één kaartje in
        (mobileSheet.fitHalfToCard). */
     --sheet-peek: 74px;
+    /* Deze 74px is alleen de terugvalwaarde en de bovengrens: JS rekent de
+       balk op tot headerhoogte minus navigatiebalk (syncPeekHeight in
+       js/app.js) en zet --sheet-peek als px-waarde, omdat de sleep-thresholds
+       de waarde met parseFloat moeten kunnen lezen. */
     --sheet-half: 150px;
     /* Er is bewust geen --sheet-full: het sheet heeft height:auto en loopt
        van top: var(--header-height) tot bottom: 0. Zo volgt het de header
@@ -1167,12 +1171,16 @@
         border-radius: 14px 14px 0 0;
         box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
     }
-    #mobile-sheet.is-peek .mobile-sheet-header {
-        padding: 0 14px 6px 14px;
-    }
     /* Compactere handgreep in de balk, zodat de titel netjes past. */
     #mobile-sheet.is-peek .mobile-sheet-handle {
-        margin: 7px auto 4px;
+        margin: 6px auto 3px;
+    }
+    /* De balk is met JS precies zo hoog als header minus navigatiebalk (zie
+       syncPeekHeight in js/app.js). De marge onder de titel is daarom klein:
+       handgreep + titel + deze padding moeten binnen 44px passen, anders
+       steekt de titel boven het sheet uit over de kaart. */
+    #mobile-sheet.is-peek .mobile-sheet-header {
+        padding: 0 14px 5px 14px;
     }
     /* De balk toont geen pijltjes: vegen is hier de manier, net als bij
        Komoot. De titel houdt bewust dezelfde grootte als in de overige
