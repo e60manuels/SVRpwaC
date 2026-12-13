@@ -241,10 +241,12 @@
         .suggestions-list {
             position: absolute; top: 45px; left: 12px; right: 12px;
             background: white; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            max-height: 200px; overflow-y: auto; z-index: 5000; display: none; 
+            max-height: 200px; overflow-y: auto; z-index: 5000; display: none;
+            overscroll-behavior: contain; touch-action: pan-y;
+            -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
             margin: 0; padding: 0; list-style: none;
         }
-        .suggestion-item { padding: 10px 15px; border-bottom: 1px solid #eee; font-size: 14px; cursor: pointer; color: #333; }
+        .suggestion-item { padding: 10px 15px; border-bottom: 1px solid #eee; font-size: 14px; cursor: pointer; color: #333; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
         .suggestion-camp-icon {
             display: inline-block;
             width: 13px; height: 21px;

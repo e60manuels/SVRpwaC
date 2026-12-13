@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.46"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.51"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -271,22 +271,30 @@ function getCampingNameMatches(q) {
     };
 
     window.getCoordinatesWeb = async function(place) {
+        const provinceMatch = place.match(/\(([^)]+)\)\s*$/);
+        const province = provinceMatch ? provinceMatch[1].trim() : null;
         const locationName = place.includes(" (") ? place.split(" (")[0] : place;
         try {
-            // If the place name is not in our local Dutch list and doesn't already have a country suffix, 
-            // search globally. Otherwise, prefer Netherlands for common names.
             let query = locationName;
             const isLocal = window.allLocations.some(l => l.name.toLowerCase() === locationName.toLowerCase());
             if (isLocal && !locationName.includes(",")) {
-                query += ", Nederland";
+                query = province ? `${locationName}, ${province}, Nederland` : `${locationName}, Nederland`;
             }
 
-            const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`;
+            const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=8`;
             logDebug(`Fetching coordinates for "${query}" via Worker proxy.`);
-            const contents = await fetchWithRetry(nominatimUrl); // Use fetchWithRetry
+            const contents = await fetchWithRetry(nominatimUrl);
             const data = JSON.parse(contents);
             if (data && data.length > 0) {
-                return { latitude: parseFloat(data[0].lat), longitude: parseFloat(data[0].lon) };
+                const wanted = normalizeSearchText(locationName.split(",")[0]);
+                const namesOf = (r) => [r.name, r.display_name ? r.display_name.split(",")[0] : null,
+                    r.address && (r.address.city || r.address.town || r.address.village || r.address.municipality || r.address.hamlet)]
+                    .filter(Boolean).map(normalizeSearchText);
+                let best = data.find(r => namesOf(r).includes(wanted) &&
+                    (!province || !r.address || !r.address.state || normalizeSearchText(r.address.state) === normalizeSearchText(province)));
+                if (!best) best = data.find(r => namesOf(r).includes(wanted));
+                if (!best) best = data[0];
+                return { latitude: parseFloat(best.lat), longitude: parseFloat(best.lon) };
             }
         } catch (e) { logDebug("Geocode Fout: " + e.message); }
         return null;
@@ -1777,6 +1785,14 @@ function nearestCampingsAround(lat, lng, count = 10) {
         .map(({ c }) => c);
 }
 
+function campingCityName(campings) {
+    const cities = (campings || [])
+        .map(o => o && o.properties ? String(o.properties.city || '').trim() : '')
+        .filter(Boolean);
+    if (!cities.length) return null;
+    return cities.every(c => c.toLowerCase() === cities[0].toLowerCase()) ? cities[0] : null;
+}
+
 // Renders lokale campingmatches: filters toepassen, zoekcentrum bepalen,
 // lijst + kaart vullen en de punaise op de juiste plaats zetten.
 function renderCampingResults(campings, opts) {
@@ -1798,6 +1814,8 @@ function renderCampingResults(campings, opts) {
 
     objects.sort((a, b) => a.distM - b.distM);
 
+    const placeName = (opts && opts.placeName) || (opts && opts.campingName ? campingCityName(filtered) : null);
+
     if (filtered.length === 1 && opts && opts.campingName) {
         // Enkele match uit een campingnaam-zoekopdracht: net als bij een favoriet
         // op de kaart wordt de camping mét zijn dichtstbijzijnde buren getoond en
@@ -1809,7 +1827,7 @@ function renderCampingResults(campings, opts) {
         const oneLng = one.geometry.coordinates[0];
         window.suppressSearchMarker = true;
         window.suppressDistance = true;
-        renderCampingResults(nearestCampingsAround(oneLat, oneLng, 10));
+        renderCampingResults(nearestCampingsAround(oneLat, oneLng, 10), { placeName: placeName });
         window.suppressDistance = false;
         window.suppressSearchMarker = false;
         // Duidelijk maken welke camping de match is tussen de omringende
@@ -1830,7 +1848,7 @@ function renderCampingResults(campings, opts) {
         // mét de rode punaise op het zoekcentrum en zonder buren te tekenen.
         placeSearchMarker(sLat, sLng);
         window.skipFitBounds = true;
-        renderResults(objects, sLat, sLng, { showRelevance: true });
+        renderResults(objects, sLat, sLng, { showRelevance: true, placeName: placeName });
         window.skipFitBounds = false;
         const viewBounds = getPlaceSearchViewBounds(sLat, sLng);
         window.lastMapBounds = viewBounds;
@@ -1839,7 +1857,7 @@ function renderCampingResults(campings, opts) {
         }
     } else {
         placeSearchMarker(sLat, sLng);
-        renderResults(objects, sLat, sLng, { showRelevance: true });
+        renderResults(objects, sLat, sLng, { showRelevance: true, placeName: placeName });
     }
 
     window.hasDataOnScreen = true;
@@ -2808,6 +2826,21 @@ if (typeof orientationQuery.addEventListener === 'function') {
 }
 const $searchInput = $('#searchInput'); const $suggestionsList = $('#suggestionsList');
 
+let suggestionsTouchStartY = 0;
+$suggestionsList[0].addEventListener('touchstart', function(e) {
+    if (e.touches.length !== 1) { suggestionsTouchStartY = 0; return; }
+    suggestionsTouchStartY = e.touches[0].clientY;
+}, { passive: true });
+$suggestionsList[0].addEventListener('touchmove', function(e) {
+    if (e.touches.length !== 1 || suggestionsTouchStartY === 0) return;
+    const dy = e.touches[0].clientY - suggestionsTouchStartY;
+    const atTop = this.scrollTop <= 0;
+    const atBottom = this.scrollTop + this.clientHeight >= this.scrollHeight - 1;
+    if ((atBottom && dy < 0) || (atTop && dy > 0)) {
+        if (e.cancelable) e.preventDefault();
+    }
+}, { passive: false });
+
 // Clear search input on click if it has a value
 $searchInput.on('click', function() {
     if ($(this).val().length > 0) {
@@ -2842,7 +2875,7 @@ $searchInput.on('input', function() {
         $li.on('click', (e) => {
             e.stopPropagation();
             window._searchIntent = suggestion.type;
-            $searchInput.val(suggestion.value);
+            $searchInput.val(suggestion.type === 'place' ? suggestion.label : suggestion.value);
             $suggestionsList.hide();
             // Desktop: sluit een open detail-/filterpaneel zodat de zoekresultaten
             // zichtbaar worden en ruim de bijbehorende history-entry op.
@@ -2967,7 +3000,8 @@ window.performSearch = async function(forceAPI = false) {
         objects.sort((a, b) => a.distM - b.distM);
         window.staticCampsites = objects;
         window.skipFitBounds = false;
-        renderResults(objects, sLat, sLng, { showRelevance: true });
+        const placeName = (q && coords) ? q.split(" (")[0].split(",")[0].trim() : null;
+        renderResults(objects, sLat, sLng, { showRelevance: true, placeName: placeName });
         window.hasDataOnScreen = true;
 
         // Zorg dat er op mobiel een history-entry bovenop ligt waarop de
@@ -3733,10 +3767,11 @@ function buildCampingCard(obj) {
 const RELEVANCE_RADII_KM = [15, 25, 50, 100];
 const RELEVANCE_MIN_PER_RADIUS = 5;
 
-function relevantCampingLabel(objects, cLat, cLng) {
+function relevantCampingLabel(objects, cLat, cLng, placeName) {
     const total = objects.length;
     if (total === 0) return 'Geen campings';
     if (total === 1) return '1 camping';
+    const suffix = placeName ? ' van ' + placeName : '';
 
     const distances = [];
     for (const o of objects) {
@@ -3754,7 +3789,7 @@ function relevantCampingLabel(objects, cLat, cLng) {
     for (const km of RELEVANCE_RADII_KM) {
         const n = countWithin(km);
         if (n >= RELEVANCE_MIN_PER_RADIUS) {
-            return n + (n === 1 ? ' camping' : ' campings') + ' binnen ' + km + ' km';
+            return n + (n === 1 ? ' camping' : ' campings') + ' binnen ' + km + ' km' + suffix;
         }
     }
 
@@ -3762,8 +3797,8 @@ function relevantCampingLabel(objects, cLat, cLng) {
     // want de lijst toont verderop wél campings.
     const lastKm = RELEVANCE_RADII_KM[RELEVANCE_RADII_KM.length - 1];
     const lastCount = countWithin(lastKm);
-    if (lastCount === 0) return 'Geen campings binnen ' + lastKm + ' km';
-    return lastCount + ' campings binnen ' + lastKm + ' km';
+    if (lastCount === 0) return 'Geen campings binnen ' + lastKm + ' km' + suffix;
+    return lastCount + ' campings binnen ' + lastKm + ' km' + suffix;
 }
 
 function renderResults(objects, cLat, cLng, opts) {
@@ -3821,11 +3856,9 @@ function renderResults(objects, cLat, cLng, opts) {
     });
 
     if (window.mobileSheet) {
-        const plainLabel = shownCount === 0
-            ? 'Geen campings'
-            : (shownCount + (shownCount === 1 ? ' camping' : ' campings'));
+        const plainLabel = shownCount === 0 ? 'Geen campings' : 'Alle campings';
         window.mobileSheet.setTitle(
-            opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng) : plainLabel
+            opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng, opts.placeName) : plainLabel
         );        // Nieuwe resultaten horen altijd zichtbaar te zijn, en dan op de
         // balk: een nieuwe zoekopdracht, het kruisje of een filter zet het
         // sheet terug op 'peek'. Stond het al open op 'half' of 'vol', dan
