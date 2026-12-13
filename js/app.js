@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.69"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.70"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1361,7 +1361,7 @@ window.hideFilterOverlay = function() {
 
         // Zodra het sheet niet meer in de tussenstand staat, is de
         // geselecteerde camping niet meer zichtbaar en hoort de highlight
-        // weg. Anders blijft er een ring op de kaart staan zonder context.
+        // weg. Anders blijft er een gele pin op de kaart staan zonder context.
         // Uitzondering: bij het openen van een paneel (detail/filter) wordt
         // 'collapsed' gebruikt terwijl de gebruiker er straks gewoon mee
         // verdergaat, dus dan blijft de selectie staan.
@@ -2086,7 +2086,7 @@ function renderCampingResults(campings, opts) {
         // markers. Op desktop: pan naar de marker en open de popup (zelfde flow
         // als de favorieten-KAART). Op mobiel bestaat er geen popup, dus wordt
         // de marker via selectCampingOnMobile geselecteerd: het sheet gaat naar
-        // de tussenstand met de tegel van de match, de marker krijgt de ring en
+        // de tussenstand met de tegel van de match, de marker krijgt de gele pin en
         // de kaart schuift. Anders bleef het sheet op de balk met 10 campings
         // staan zonder te tonen wát de gezochte camping is.
         setTimeout(() => {
@@ -3773,39 +3773,36 @@ function buildCampingMarker(obj) {
 }
 
 // === MARKER-TAP OP MOBIEL (fase 5) ===
-// Het pinnetje zelf blijft het originele Leaflet-icoon. De herkenning is een
-// losse ringmarker op dezelfde positie plus een gloed op het icoon-element.
+// Het originele pinnetje blijft het standaard Leaflet-icoon. De herkenning is
+// een losse, niet-interactieve marker op dezelfde positie met een gele pin
+// (inline SVG, zelfde geometrie als het standaardpinnetje). Zo blijft een
+// geselecteerde camping zichtbaar ook als de originele marker in een cluster
+// zit, en hoeft er geen setIcon op de originele marker te gebeuren.
 let selectedCampingMarker = null;
-let selectedCampingRing = null;
+let selectedCampingPin = null;
 
-// Alle stijlen staan inline in de html van de divIcon. Zo hangt de ring niet
-// aan local_style.css: die hoeft dan niet (nog) door de service worker te
-// komen en een niet-geladen stylesheet kan de ring nooit onzichtbaar maken.
-function campingRingIcon() {
-    // Eén vak van 38 bij 38, met beide ringen erin gecentreerd, zodat ze
-    // perfect concentrisch zijn. iconAnchor zet het middelpunt van dat vak
-    // exact op het witte puntje van het pinnetje: dat zit op (12.5, 8.5) in
-    // het icoon van 25 bij 41 met anchor (12, 41), dus offset (0.5, -32.5)
-    // t.o.v. de ankerpositie.
-    const box = 'position:absolute;border-radius:50%;box-sizing:border-box;';
+// Alleen de gele pin zelf; de achtergrond/border van .leaflet-div-icon wordt
+// door .svr-yellow-pin in local_style.css uitgeschakeld. De SVG staat inline
+// in de html van de divIcon, zodat er geen extra asset of precache nodig is.
+function campingYellowPinIcon() {
     return L.divIcon({
-        className: '',
-        html: '<div style="' + box + 'left:0;top:0;width:38px;height:38px;border:3px solid #FDCC01;"></div>' +
-              '<div style="' + box + 'left:6px;top:6px;width:26px;height:26px;border:3px solid #008AD3;"></div>',
-        iconSize: [38, 38],
-        iconAnchor: [18.5, 50]
+        className: 'svr-yellow-pin',
+        html: '<div style="width:25px;height:41px;background:transparent;border:none;line-height:0;pointer-events:none;">' +
+              '<svg width="25" height="41" viewBox="0 0 25 41" xmlns="http://www.w3.org/2000/svg" style="display:block;filter:drop-shadow(1px 2px 1.5px rgba(0,0,0,0.35));">' +
+              '<path d="M12.5 0.8C19.5 0.8 24.2 5.9 24.2 12.4C24.2 21.8 12.5 40.2 12.5 40.2C12.5 40.2 0.8 21.8 0.8 12.4C0.8 5.9 5.5 0.8 12.5 0.8Z" fill="#FDCC01" stroke="#005B99" stroke-width="1.4" stroke-linejoin="round"/>' +
+              '<circle cx="12.5" cy="12.4" r="5.2" fill="#ffffff"/>' +
+              '</svg></div>',
+        iconSize: [25, 41],
+        iconAnchor: [12, 41]
     });
 }
 
 window.clearSelectedCamping = function () {
-    if (selectedCampingRing) {
-        top10Layer.removeLayer(selectedCampingRing);
-        selectedCampingRing = null;
+    if (selectedCampingPin) {
+        top10Layer.removeLayer(selectedCampingPin);
+        selectedCampingPin = null;
     }
-    if (selectedCampingMarker) {
-        if (selectedCampingMarker._icon) selectedCampingMarker._icon.style.filter = '';
-        selectedCampingMarker = null;
-    }
+    selectedCampingMarker = null;
     const card = document.querySelector('#sheet-list .sheet-item-active');
     if (card) card.classList.remove('sheet-item-active');
 };
@@ -3820,16 +3817,16 @@ function sheetHalfHeightPx() {
 function setSelectedCamping(marker) {
     window.clearSelectedCamping();
     selectedCampingMarker = marker;
-    if (marker._icon) {
-        marker._icon.style.filter = 'drop-shadow(0 0 5px #008AD3) drop-shadow(0 0 2px #008AD3)';
-    }
-    selectedCampingRing = L.marker(marker.getLatLng(), {
-        icon: campingRingIcon(),
+    // Kleine zIndexOffset: de gele pin ligt net vóór de originele blauwe pin,
+    // maar pins lager op het scherm (die Leaflet normaal verder naar voren
+    // haalt) blijven de gele pin overlappen.
+    selectedCampingPin = L.marker(marker.getLatLng(), {
+        icon: campingYellowPinIcon(),
         interactive: false,
         keyboard: false,
-        zIndexOffset: 500
+        zIndexOffset: 1
     });
-    top10Layer.addLayer(selectedCampingRing);
+    top10Layer.addLayer(selectedCampingPin);
 
     const sheetList = document.getElementById('sheet-list');
     let selectedCard = null;
@@ -3894,7 +3891,7 @@ window.syncMobileSelectionForCard = function (card) {
 
 function selectCampingOnMobile(marker, obj) {
     if (isDesktopView() || !window.mobileSheet) return;
-// Nogmaals tikken op dezelfde marker heft de selectie weer op: de ring
+// Nogmaals tikken op dezelfde marker heft de selectie weer op: de gele pin
     // verdwijnt, het kaartje in de lijst licht niet meer op en het sheet gaat
     // terug naar de balk. Niet naar 'collapsed': de balk moet altijd zichtbaar
     // blijven, want hij toont het aantal campings. (Grotere anchorY
@@ -3940,7 +3937,7 @@ function selectCampingOnMobile(marker, obj) {
 // Zoekt de marker van een camping op en richt de kaart erop. Met
 // opts.mobileSelect wordt de marker op mobiel geselecteerd i.p.v. een popup
 // geopend (die bestaat daar niet): het sheet gaat dan naar de tussenstand met
-// de tegel van die camping, de marker krijgt de ring en de kaart schuift.
+// de tegel van die camping, de marker krijgt de gele pin en de kaart schuift.
 window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) {
     const isDesktop = isDesktopView();
     const mobileSelect = !isDesktop && !!opts.mobileSelect;
