@@ -1188,11 +1188,6 @@
        Komoot. De titel houdt bewust dezelfde grootte als in de overige
        standen, zodat het aantal campings niet verandert zodra je veegt. */
 
-    .mobile-sheet-header,
-    .mobile-sheet-content {
-        transition: opacity 0.18s ease;
-    }
-
     .mobile-sheet-header {
         display: flex;
         align-items: center;

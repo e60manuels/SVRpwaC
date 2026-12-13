@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.57"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.64"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1298,9 +1298,64 @@ window.hideFilterOverlay = function() {
         return SNAP_ORDER.indexOf(snap);
     }
 
+    let settleFrame = 0;
+    let settleVel = 0;
+
+    function cancelSettle() {
+        if (settleFrame) { cancelAnimationFrame(settleFrame); settleFrame = 0; }
+    }
+
+    function startSettle(targetPx, initialVel) {
+        cancelSettle();
+        settleVel = initialVel || 0;
+        const startT = performance.now();
+        let lastT = startT;
+        const omega = 0.032;
+        function step(now) {
+            if (now - lastT > 250) { lastT = now; settleFrame = requestAnimationFrame(step); return; }
+            let remaining = Math.min(100, Math.max(0, now - lastT));
+            lastT = now;
+            while (remaining > 0) {
+                const dt = Math.min(8, remaining);
+                remaining -= dt;
+                const accel = -omega * omega * (currentTranslate - targetPx) - 2 * omega * settleVel;
+                settleVel += accel * dt;
+                currentTranslate += settleVel * dt;
+            }
+            sheet.style.transform = 'translateY(' + currentTranslate + 'px)';
+            if ((Math.abs(currentTranslate - targetPx) < 0.6 && Math.abs(settleVel) < 0.025) || now - startT > 900) {
+                settleFrame = 0;
+                sheet.style.transform = '';
+                sheet.classList.remove('is-dragging');
+                updateListTouchAction();
+                return;
+            }
+            settleFrame = requestAnimationFrame(step);
+        }
+        settleFrame = requestAnimationFrame(step);
+    }
+
+    function renderedTranslateY() {
+        const inline = sheet.style.transform;
+        if (inline) {
+            const m = inline.match(/translateY\((-?[\d.]+)px\)/);
+            if (m) return parseFloat(m[1]);
+        }
+        const cs = getComputedStyle(sheet).transform;
+        if (cs && cs !== 'none') {
+            const parts = cs.match(/matrix(?:3d)?\(([^)]+)\)/);
+            if (parts) {
+                const v = parts[1].split(',');
+                return parseFloat(v[cs.startsWith('matrix3d') ? 13 : 5]);
+            }
+        }
+        return null;
+    }
+
     // --- Toestand toepassen ---
     function applySnap(snap, opts) {
         const options = opts || {};
+        const startTranslatePx = renderedTranslateY();
         state = snap;
 
         // Zodra het sheet niet meer in de tussenstand staat, is de
@@ -1318,12 +1373,23 @@ window.hideFilterOverlay = function() {
         // camping (lange naam = extra regel). Daarom vlak voor het toepassen
         // van de stand opnieuw meten, anders blijft de terugvalwaarde van de
         // CSS staan en hangt er een stuk van de tegel af.
-        if (snap === 'half') fitHalfToVisibleCard();
+        if (snap === 'half' && options.velocity === undefined) fitHalfToVisibleCard();
 
-        sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed', 'is-dragging');
+        sheet.classList.add('is-dragging');
+        sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed');
         sheet.classList.add('is-' + snap);
         sheet.setAttribute('aria-hidden', snap === 'collapsed' ? 'true' : 'false');
         sheet.style.transform = '';
+        const hNow = dragHeight || sheetHeight();
+        const targetPx = snap === 'vol' ? 0 : snap === 'collapsed' ? hNow : snap === 'half' ? Math.max(0, hNow - halfHeight()) : Math.max(0, hNow - peekHeight());
+        if (startTranslatePx !== null && Math.abs(targetPx - startTranslatePx) > 1 && !options.silent) {
+            currentTranslate = startTranslatePx;
+            startSettle(targetPx, options.velocity || 0);
+        } else {
+            cancelSettle();
+            sheet.classList.remove('is-dragging');
+            updateListTouchAction();
+        }
 
         if (snap !== 'collapsed') lastOpenSnap = snap;
 
@@ -1352,8 +1418,6 @@ window.hideFilterOverlay = function() {
             else topBtn.removeClass('visible').hide();
         }
 
-        updateListTouchAction();
-
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
         }
@@ -1369,7 +1433,6 @@ window.hideFilterOverlay = function() {
             if (activeCard) alignCardToTop(activeCard);
             else if (listEl.scrollTop > 0) listEl.scrollTop = 0;
         }
-        updateListTouchAction();
     }
 
     function isOpen() {
@@ -1455,6 +1518,10 @@ window.hideFilterOverlay = function() {
     let lastDelta = 0;
     let pointerId = null;
     let dragAllowed = false;
+    let dragHeight = 0;
+    let dragFrame = 0;
+    let velSamples = [];
+    let lastMoveT = 0;
 
     // touch-action wordt bij het begin van een gebaar vastgelegd en kan niet per
     // richting verschillen. De lijst moet daarom altijd 'pan-y' staan zodat
@@ -1502,11 +1569,17 @@ window.hideFilterOverlay = function() {
         dragAllowed = !fromList || listEl.scrollTop <= 0;
         if (!dragAllowed) return;
 
+        const interruptedSettle = !!settleFrame;
+        if (interruptedSettle) cancelSettle();
+        fitHalfToVisibleCard();
         dragging = false;
         startY = e.clientY;
         lastDelta = 0;
         pointerId = e.pointerId;
-        startTranslate = translateFor(state);
+        velSamples = [];
+        lastMoveT = performance.now();
+        dragHeight = sheetHeight();
+        startTranslate = interruptedSettle ? currentTranslate : translateFor(state);
         currentTranslate = startTranslate;
 
         window.addEventListener('pointermove', onPointerMove, { passive: false });
@@ -1521,6 +1594,11 @@ window.hideFilterOverlay = function() {
     function onPointerMove(e) {
         if (pointerId !== null && e.pointerId !== pointerId) return;
 
+        const now = performance.now();
+        velSamples.push([now, e.clientY]);
+        while (velSamples.length && now - velSamples[0][0] > 120) velSamples.shift();
+        lastMoveT = now;
+
         const dy = e.clientY - startY;
         lastDelta = dy;
 
@@ -1534,12 +1612,17 @@ window.hideFilterOverlay = function() {
 
         if (e.cancelable) e.preventDefault();
 
-        const h = sheetHeight();
+        const h = dragHeight || sheetHeight();
         let next = startTranslate + dy;
         // Niet verder dan volledig open of volledig dicht
         next = Math.max(0, Math.min(h, next));
         currentTranslate = next;
-        sheet.style.transform = 'translateY(' + next + 'px)';
+        if (!dragFrame) {
+            dragFrame = requestAnimationFrame(function () {
+                dragFrame = 0;
+                sheet.style.transform = 'translateY(' + currentTranslate + 'px)';
+            });
+        }
     }
 
     function snapFromTranslate(translate) {
@@ -1549,10 +1632,10 @@ window.hideFilterOverlay = function() {
         // Drempels liggen midden tussen de opeenvolgende standen, niet op
         // vaste percentages van het scherm. Anders spring je door de korte
         // balkstand heen, want die is nauwelijks 6% van het scherm hoog.
-        const tCollapsed = translateFor('collapsed');
-        const tPeek = translateFor('peek');
-        const tHalf = translateFor('half');
-        const tVol = translateFor('vol');
+        const tVol = 0;
+        const tHalf = Math.max(0, h - halfHeight());
+        const tPeek = Math.max(0, h - peekHeight());
+        const tCollapsed = h;
 
         const midCollapsedPeek = (tCollapsed + tPeek) / 2;
         const midPeekHalf = (tPeek + tHalf) / 2;
@@ -1590,11 +1673,22 @@ window.hideFilterOverlay = function() {
         }
 
         dragging = false;
+        if (dragFrame) { cancelAnimationFrame(dragFrame); dragFrame = 0; }
+        sheet.style.transform = 'translateY(' + currentTranslate + 'px)';
         sheet.classList.remove('is-dragging');
         try { sheet.releasePointerCapture(pointerId); } catch (err) { /* noop */ }
         pointerId = null;
 
-        applySnap(snapFromTranslate(currentTranslate));
+        let releaseVel = 0;
+        if (velSamples.length > 1) {
+            const firstS = velSamples[0];
+            const lastS = velSamples[velSamples.length - 1];
+            const span = lastS[0] - firstS[0];
+            if (span >= 20 && performance.now() - lastS[0] < 90) {
+                releaseVel = Math.max(-1.5, Math.min(1.5, (lastS[1] - firstS[1]) / span));
+            }
+        }
+        applySnap(snapFromTranslate(currentTranslate), { velocity: releaseVel });
     }
 
     handle.addEventListener('pointerdown', onPointerDown);
@@ -1609,6 +1703,9 @@ window.hideFilterOverlay = function() {
 
     // Bij schermrotatie opnieuw meten; houd de huidige snap.
     window.addEventListener('resize', function () {
+        dragHeight = 0;
+        cancelSettle();
+        sheet.classList.remove('is-dragging');
         if (isDesktopView()) {
             // Naar desktop gewisseld: sheet netjes opruimen
             if (isOpen()) applySnap('collapsed');
