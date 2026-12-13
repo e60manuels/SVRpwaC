@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.51';
+const CACHE_NAME = 'svr-pwa-c-v1.7.57';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles';
 const ASSETS_TO_CACHE = [
   './',
@@ -15,6 +15,7 @@ const ASSETS_TO_CACHE = [
   './fonts/befalow.ttf',
   './icons/icon-192.webp',
   './icons/icon-512.png',
+  './icons/svr_2018.png',
   'https://code.jquery.com/jquery-3.6.0.min.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',

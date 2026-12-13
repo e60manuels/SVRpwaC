@@ -42,9 +42,8 @@
 
         .svr-top-row { width: 100%; height: 60px; display: flex; padding: 0 12px; gap: 10px; align-items: center; box-sizing: border-box; flex-shrink: 0; }
         
-        /* Header Logo - hidden on mobile by default */
-        .header-logo { display: none; }
-        .header-logo img { max-width: 100px; height: auto; }
+        .header-logo { display: block; flex: none; line-height: 0; }
+        .header-logo img { height: 40px; width: 48px; display: block; }
 
         /* The scrollable chips bar container */
         .filters-nav-container {
@@ -645,8 +644,9 @@
         margin-top: 16px;
     }
     .header-logo img {
-        max-width: 100px;
-        height: auto;
+        max-width: 100px !important;
+        width: auto !important;
+        height: auto !important;
         transform: scale(1.2);
         transform-origin: left center;
     }
