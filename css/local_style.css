@@ -1231,6 +1231,39 @@
         touch-action: none;
     }
 
+    /* Halve stand: de lijst is een horizontale scroll-snap-rij, zodat wanen
+       over de tegels een carouselbeweging geeft. In de volle stand blijft de
+       gewone verticale lijst staan. */
+    body.sheet-half #sheet-list {
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scroll-snap-type: x mandatory;
+        scroll-snap-stop: always;
+        scroll-padding-inline: 12px;
+        touch-action: pan-x;
+    }
+
+    body.sheet-half #sheet-list .camping-card {
+        flex: 0 0 100%;
+        min-width: 100%;
+        margin: 0;
+        scroll-snap-align: start;
+        scroll-snap-stop: always;
+    }
+
+    body.sheet-half #sheet-list > div:not(.camping-card) {
+        flex: 0 0 100%;
+        min-width: 100%;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        body.sheet-half #sheet-list { scroll-behavior: auto; }
+        #mobile-sheet { transition: none; }
+    }
+
     /* Actieve camping in de lijst (marker-tap op mobiel) */
     #sheet-list .sheet-item-active {
         outline: 2px solid var(--svr-blue);

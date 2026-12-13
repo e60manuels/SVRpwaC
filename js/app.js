@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.64"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.69"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1210,6 +1210,7 @@ window.hideFilterOverlay = function() {
     let state = 'collapsed';      // huidige snap
     let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
     let stateBeforePanel = null;  // stand voor een detail-/filterpaneel
+    let stateBeforePanelCard = null;  // actieve tegel van voor het paneel
 
     // --- Meten van de snap-punten in px ---
     // De hoogte van het volledig openstaande sheet wordt aan het element
@@ -1375,6 +1376,10 @@ window.hideFilterOverlay = function() {
         // CSS staan en hangt er een stuk van de tegel af.
         if (snap === 'half' && options.velocity === undefined) fitHalfToVisibleCard();
 
+        const halfTargetCard = snap === 'half' && listEl
+            ? (listEl.querySelector('.sheet-item-active') || firstVisibleCard())
+            : null;
+
         sheet.classList.add('is-dragging');
         sheet.classList.remove('is-peek', 'is-half', 'is-vol', 'is-collapsed');
         sheet.classList.add('is-' + snap);
@@ -1432,6 +1437,15 @@ window.hideFilterOverlay = function() {
             const activeCard = listEl.querySelector('.sheet-item-active');
             if (activeCard) alignCardToTop(activeCard);
             else if (listEl.scrollTop > 0) listEl.scrollTop = 0;
+        }
+
+        if (snap === 'half' && listEl) {
+            const card = (halfTargetCard && halfTargetCard.isConnected ? halfTargetCard : null) ||
+                listEl.querySelector('.sheet-item-active') || firstVisibleCard();
+            if (card && card.isConnected) {
+                fitHalfToCard(card);
+                syncCarouselToCard(card, false);
+            }
         }
     }
 
@@ -1491,6 +1505,90 @@ window.hideFilterOverlay = function() {
         if (card) fitHalfToCard(card);
     }
 
+    function carouselCards() {
+        return listEl ? Array.prototype.slice.call(listEl.querySelectorAll('.camping-card')) : [];
+    }
+
+    function carouselPadLeft() {
+        return listEl ? (parseFloat(getComputedStyle(listEl).paddingLeft) || 0) : 0;
+    }
+
+    function carouselIsHorizontal() {
+        return !!listEl && listEl.scrollWidth > listEl.clientWidth + 1;
+    }
+
+    function carouselTargetForCard(card) {
+        if (carouselIsHorizontal()) {
+            return Math.max(0, card.offsetLeft - carouselPadLeft());
+        }
+        const padTop = listEl ? (parseFloat(getComputedStyle(listEl).paddingTop) || 0) : 0;
+        return Math.max(0, card.offsetTop - padTop);
+    }
+
+    function carouselScrollPos() {
+        if (!listEl) return 0;
+        return carouselIsHorizontal() ? listEl.scrollLeft : listEl.scrollTop;
+    }
+
+    function nearestCarouselIndex() {
+        const cards = carouselCards();
+        if (!cards.length || !listEl) return -1;
+        const target = carouselScrollPos();
+        let best = 0;
+        let bestDist = Infinity;
+        cards.forEach(function (card, i) {
+            const d = Math.abs(carouselTargetForCard(card) - target);
+            if (d < bestDist) { bestDist = d; best = i; }
+        });
+        return best;
+    }
+
+    function prefersReducedMotion() {
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function syncCarouselToCard(card, animate) {
+        if (!listEl || !card) return;
+        const target = carouselTargetForCard(card);
+        const behavior = (animate && !prefersReducedMotion()) ? 'smooth' : 'auto';
+        if (carouselIsHorizontal()) {
+            listEl.scrollTo({ left: target, behavior: behavior });
+        } else {
+            listEl.scrollTo({ top: target, behavior: behavior });
+        }
+    }
+
+    function pageCarousel(delta) {
+        const cards = carouselCards();
+        if (!cards.length) return;
+        let idx = nearestCarouselIndex();
+        if (idx < 0) idx = 0;
+        idx = Math.max(0, Math.min(cards.length - 1, idx + delta));
+        syncCarouselToCard(cards[idx], true);
+    }
+
+    function onCarouselSettled() {
+        if (state !== 'half' || !listEl) return;
+        const cards = carouselCards();
+        if (!cards.length) return;
+        const idx = nearestCarouselIndex();
+        const card = cards[Math.max(0, idx)];
+        if (!card) return;
+        fitHalfToCard(card);
+        if (typeof window.syncMobileSelectionForCard === 'function') {
+            window.syncMobileSelectionForCard(card);
+        }
+    }
+
+    let carouselSettleTimer = 0;
+    function scheduleCarouselSettled() {
+        if (carouselSettleTimer) clearTimeout(carouselSettleTimer);
+        carouselSettleTimer = setTimeout(function () {
+            carouselSettleTimer = 0;
+            onCarouselSettled();
+        }, 140);
+    }
+
     function open(snap) {
         if (isDesktopView()) return;
         const target = snap || lastOpenSnap || 'peek';
@@ -1513,6 +1611,8 @@ window.hideFilterOverlay = function() {
     // --- Slepen (pointer events, werkt voor touch én muis) ---
     let dragging = false;
     let startY = 0;
+    let startX = 0;
+    let dragFromList = false;
     let startTranslate = 0;
     let currentTranslate = 0;
     let lastDelta = 0;
@@ -1530,17 +1630,24 @@ window.hideFilterOverlay = function() {
     // scrollen en sleept het sheet zichzelf (zie onTouchMove).
     function updateListTouchAction() {
         if (!listEl) return;
+        if (state === 'half') {
+            listEl.style.touchAction = 'pan-x';
+            return;
+        }
         const scrollable = listEl.scrollHeight > listEl.clientHeight + 1;
-        // Bij peek en half is er niets te scrollen; dan mag het sheet
-        // sowieso overal gesleept worden.
         const canScroll = scrollable && (state === 'vol');
         listEl.style.touchAction = canScroll ? 'pan-y' : 'none';
     }
 
     let touchStartY = 0;
+    let touchStartX = 0;
+    let touchStartScroll = 0;
+    let suppressClickUntil = 0;
     listEl.addEventListener('touchstart', function (e) {
-        if (e.touches.length !== 1) { touchStartY = 0; return; }
+        if (e.touches.length !== 1) { touchStartY = 0; touchStartX = 0; return; }
         touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
+        touchStartScroll = carouselScrollPos();
     }, { passive: true });
 
     // Blokkeer het native scrollen alleen wanneer het sheet zelf moet
@@ -1549,10 +1656,26 @@ window.hideFilterOverlay = function() {
     listEl.addEventListener('touchmove', function (e) {
         if (e.touches.length !== 1 || touchStartY === 0) return;
         const dy = e.touches[0].clientY - touchStartY;
-        if (listEl.scrollTop <= 0 && dy > 0 && state !== 'collapsed') {
+        if (state === 'vol' && listEl.scrollTop <= 0 && dy > 0 && state !== 'collapsed') {
             if (e.cancelable) e.preventDefault();
         }
     }, { passive: false });
+
+    listEl.addEventListener('touchend', function (e) {
+        if (!touchStartX || !e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (state === 'half' && Math.abs(dx) > 10) suppressClickUntil = Date.now() + 450;
+        if (state === 'half' && Math.abs(dx) > 40 && Math.abs(carouselScrollPos() - touchStartScroll) < 10) {
+            pageCarousel(dx < 0 ? 1 : -1);
+        }
+    }, { passive: true });
+
+    listEl.addEventListener('click', function (e) {
+        if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
 
     function onPointerDown(e) {
         if (isDesktopView()) return;
@@ -1562,6 +1685,7 @@ window.hideFilterOverlay = function() {
         if (e.target.closest && e.target.closest('.sheet-btn')) return;
 
         const fromList = !!(e.target.closest && e.target.closest('#sheet-list'));
+        dragFromList = fromList;
 
         // Vanaf de lijst geldt: alleen slepen als de lijst bovenaan staat.
         // Anders scrolt de lijst zelf en kaapt de browser de beweging af
@@ -1574,6 +1698,7 @@ window.hideFilterOverlay = function() {
         fitHalfToVisibleCard();
         dragging = false;
         startY = e.clientY;
+        startX = e.clientX;
         lastDelta = 0;
         pointerId = e.pointerId;
         velSamples = [];
@@ -1600,7 +1725,16 @@ window.hideFilterOverlay = function() {
         lastMoveT = now;
 
         const dy = e.clientY - startY;
+        const dx = e.clientX - startX;
         lastDelta = dy;
+
+        if (!dragging && state === 'half' && dragFromList && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerUp);
+            pointerId = null;
+            return;
+        }
 
         if (!dragging) {
             if (Math.abs(dy) < 4) return;          // drempel: pas na 4px starten
@@ -1696,6 +1830,10 @@ window.hideFilterOverlay = function() {
     // Vanaf de lijst alleen starten als de lijst bovenaan staat
     listEl.addEventListener('pointerdown', onPointerDown);
     listEl.addEventListener('scroll', updateListTouchAction, { passive: true });
+    listEl.addEventListener('scroll', scheduleCarouselSettled, { passive: true });
+    // Fase 2: een horizontale veeg op het foto-carrouselgebied moet straks alleen
+    // de foto's scrollen; overal elders op de tegel juist de tegels pagineren.
+    listEl.addEventListener('scrollend', onCarouselSettled);
 
     if (backdrop) {
         backdrop.addEventListener('click', function () { collapse(); });
@@ -1731,13 +1869,25 @@ window.hideFilterOverlay = function() {
     function rememberState() {
         if (isDesktopView() || !isOpen()) return;
         stateBeforePanel = state;
+        stateBeforePanelCard = listEl ? listEl.querySelector('.sheet-item-active') : null;
     }
 
     function restoreState() {
         if (isDesktopView() || !stateBeforePanel) return;
         const target = stateBeforePanel;
+        const card = stateBeforePanelCard;
         stateBeforePanel = null;
-        if (state !== target) applySnap(target);
+        stateBeforePanelCard = null;
+        if (state !== target) {
+            applySnap(target);
+            if (target === 'half' && card && card.isConnected) {
+                fitHalfToCard(card);
+                syncCarouselToCard(card, false);
+                if (typeof window.syncMobileSelectionForCard === 'function') {
+                    window.syncMobileSelectionForCard(card);
+                }
+            }
+        }
     }
 
     // Publieke API voor de rest van de app
@@ -1749,6 +1899,11 @@ window.hideFilterOverlay = function() {
         applySnap: applySnap,
         fitHalfToCard: fitHalfToCard,
         alignCardToTop: alignCardToTop,
+        syncCarousel: function () {
+            const card = listEl.querySelector('.sheet-item-active') || firstVisibleCard();
+            if (card && card.isConnected) syncCarouselToCard(card, false);
+        },
+        pageBy: pageCarousel,
         rememberState: rememberState,
         restoreState: restoreState,
         isOpen: isOpen,
@@ -3662,20 +3817,7 @@ function sheetHalfHeightPx() {
     return isNaN(n) ? 176 : n;
 }
 
-function selectCampingOnMobile(marker, obj) {
-    if (isDesktopView() || !window.mobileSheet) return;
-// Nogmaals tikken op dezelfde marker heft de selectie weer op: de ring
-    // verdwijnt, het kaartje in de lijst licht niet meer op en het sheet gaat
-    // terug naar de balk. Niet naar 'collapsed': de balk moet altijd zichtbaar
-    // blijven, want hij toont het aantal campings. (Grotere anchorY
-    // verplaatst het element omhoog, dus "iets lager" betekent een kleinere
-    // anchorY.)
-    if (selectedCampingMarker === marker) {
-        window.clearSelectedCamping();
-        window.mobileSheet.open('peek');
-        return;
-    }
-
+function setSelectedCamping(marker) {
     window.clearSelectedCamping();
     selectedCampingMarker = marker;
     if (marker._icon) {
@@ -3695,6 +3837,77 @@ function selectCampingOnMobile(marker, obj) {
         selectedCard = sheetList.querySelector('.camping-card[data-camping-id="' + marker.objId + '"]');
         if (selectedCard) selectedCard.classList.add('sheet-item-active');
     }
+    return selectedCard;
+}
+
+function findMarkerById(objectId) {
+    let found = null;
+    markerCluster.eachLayer(function (m) { if (m.objId === objectId) found = m; });
+    if (!found) top10Layer.eachLayer(function (m) { if (m.objId === objectId) found = m; });
+    return found;
+}
+
+window.selectFirstCampingInSheet = function () {
+    if (isDesktopView()) return false;
+    const sheetList = document.getElementById('sheet-list');
+    if (!sheetList) return false;
+    const firstCard = sheetList.querySelector('.camping-card');
+    if (!firstCard) return false;
+    const marker = findMarkerById(firstCard.getAttribute('data-camping-id'));
+    if (!marker) return false;
+    const card = setSelectedCamping(marker);
+    if (card && window.mobileSheet && window.mobileSheet.fitHalfToCard) {
+        window.mobileSheet.fitHalfToCard(card);
+    }
+    return true;
+};
+
+window.syncMobileSelectionForCard = function (card) {
+    if (isDesktopView() || !card) return;
+    const objectId = card.getAttribute('data-camping-id');
+    if (selectedCampingMarker && selectedCampingMarker.objId === objectId) {
+        card.classList.add('sheet-item-active');
+        if (window.mobileSheet && window.mobileSheet.fitHalfToCard) {
+            window.mobileSheet.fitHalfToCard(card);
+        }
+        return;
+    }
+    const marker = findMarkerById(objectId);
+    if (!marker) {
+        window.clearSelectedCamping();
+        card.classList.add('sheet-item-active');
+        return;
+    }
+    window.__pagingPanGuard = true;
+    const selectedCard = setSelectedCamping(marker);
+    if (selectedCard && window.mobileSheet && window.mobileSheet.fitHalfToCard) {
+        window.mobileSheet.fitHalfToCard(selectedCard);
+    }
+    window.requestAnimationFrame(function () {
+        map.panInside(marker.getLatLng(), {
+            paddingBottomRight: [0, sheetHalfHeightPx() + 12],
+            animate: true
+        });
+        setTimeout(function () { window.__pagingPanGuard = false; }, 800);
+    });
+};
+
+function selectCampingOnMobile(marker, obj) {
+    if (isDesktopView() || !window.mobileSheet) return;
+// Nogmaals tikken op dezelfde marker heft de selectie weer op: de ring
+    // verdwijnt, het kaartje in de lijst licht niet meer op en het sheet gaat
+    // terug naar de balk. Niet naar 'collapsed': de balk moet altijd zichtbaar
+    // blijven, want hij toont het aantal campings. (Grotere anchorY
+    // verplaatst het element omhoog, dus "iets lager" betekent een kleinere
+    // anchorY.)
+    if (selectedCampingMarker === marker) {
+        window.clearSelectedCamping();
+        window.mobileSheet.open('peek');
+        return;
+    }
+
+    const selectedCard = setSelectedCamping(marker);
+    const sheetList = document.getElementById('sheet-list');
 
     // De titel blijft het aantal campings: het sheet toont de lijsttegel van de
     // aangeraakte camping, niet de naam in de balk.
@@ -3956,13 +4169,12 @@ function renderResults(objects, cLat, cLng, opts) {
         const plainLabel = shownCount === 0 ? 'Geen campings' : 'Alle campings';
         window.mobileSheet.setTitle(
             opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng, opts.placeName) : plainLabel
-        );        // Nieuwe resultaten horen altijd zichtbaar te zijn, en dan op de
-        // balk: een nieuwe zoekopdracht, het kruisje of een filter zet het
-        // sheet terug op 'peek'. Stond het al open op 'half' of 'vol', dan
-        // bleef het daar zonder reden staan. Bij een detailpagina blijft het
-        // dicht: daar wil je de resultaten niet meteen weer onder de vingers.
+        );
         if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
-            window.mobileSheet.open('peek');
+            if (!isDesktopView() && typeof window.selectFirstCampingInSheet === 'function') {
+                window.selectFirstCampingInSheet();
+            }
+            window.mobileSheet.open('half');
         }
     }
 

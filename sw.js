@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.64';
+const CACHE_NAME = 'svr-pwa-c-v1.7.69';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles';
 const ASSETS_TO_CACHE = [
   './',
@@ -31,7 +31,11 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
+      return Promise.all(ASSETS_TO_CACHE.map((url) => {
+        return fetch(url, { cache: 'reload' }).then((response) => {
+          if (response.ok) return cache.put(url, response);
+        });
+      }));
     })
   );
 });
