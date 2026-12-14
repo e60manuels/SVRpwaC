@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.88"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.90"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -15,12 +15,23 @@ function isDesktopView() {
 }
 
 // Normaliseer zoektekst: kleine letters, diakritiek weg, aanhalingstekens
-// genormaliseerd, meerdere spaties ingedikt.
+// genormaliseerd, meerdere spaties ingedikt. Letters die niet onder NFD
+// uiteenvallen (ß, æ, œ, ø, ł, đ, ð, þ — veelvoorkomend in buitenlandse
+// namen) worden apart naar hun basisvorm gevouwen, zodat bv. "kralovec"
+// ook "královec", "gross" ook "groß" en "lodz" ook "łódź" vindt.
 function normalizeSearchText(value) {
     return String(value || '')
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ß/g, 'ss')
+        .replace(/æ/g, 'ae')
+        .replace(/œ/g, 'oe')
+        .replace(/ø/g, 'o')
+        .replace(/ł/g, 'l')
+        .replace(/đ/g, 'd')
+        .replace(/ð/g, 'd')
+        .replace(/þ/g, 'th')
         .replace(/[‘’`´]/g, "'")
         .replace(/\s+/g, ' ')
         .trim();
@@ -99,7 +110,8 @@ function getCampingNameMatches(q) {
         return match ? decodeURIComponent(match[1]) : '';
     }
 
-    window.fetchCampingObjects = async function(sLat, sLng) {
+    window.fetchCampingObjects = async function(sLat, sLng, options) {
+        const opts = options || {};
         // Bouw de API URL op basis van geo/search/filters cookies
         const params = [];
 
@@ -119,22 +131,32 @@ function getCampingNameMatches(q) {
         }
         if (typeof useLat !== 'number' || typeof useLng !== 'number') { useLat = 52.1326; useLng = 5.2913; }
 
-        params.push('lat=' + useLat, 'lng=' + useLng, 'radius=' + useRadius);
+        // opts.noGeo: geen lat/lng/radius meesturen (wereldwijde naam-zoek
+        // op de server, i.p.v. de cirkel rond het zoekcentrum).
+        if (!opts.noGeo) params.push('lat=' + useLat, 'lng=' + useLng, 'radius=' + useRadius);
 
-        const searchFree = getCookie('search_free');
-        if (searchFree) {
-            try {
-                const sf = JSON.parse(searchFree);
-                if (Array.isArray(sf) && sf.length > 0 && sf[0]) params.push('search=' + encodeURIComponent(sf[0]));
-            } catch (e) {}
+        if ('search' in opts) {
+            if (opts.search) params.push('search=' + encodeURIComponent(opts.search));
+        } else {
+            const searchFree = getCookie('search_free');
+            if (searchFree) {
+                try {
+                    const sf = JSON.parse(searchFree);
+                    if (Array.isArray(sf) && sf.length > 0 && sf[0]) params.push('search=' + encodeURIComponent(sf[0]));
+                } catch (e) {}
+            }
         }
 
         // Filters: guids in currentFilters vertalen naar API params
-        const p = window.filterParamsFromGuids ? window.filterParamsFromGuids(window.currentFilters || []) : { country: null, facilities: [], tarcatLaag: [], tarcatHoog: [] };
-        if (p.country) params.push('country=' + encodeURIComponent(p.country));
-        if (p.facilities && p.facilities.length > 0) params.push('facilities=' + encodeURIComponent(p.facilities.join(',')));
-        if (p.tarcatLaag && p.tarcatLaag.length > 0) params.push('tarcat_laag=' + encodeURIComponent(p.tarcatLaag.join(',')));
-        if (p.tarcatHoog && p.tarcatHoog.length > 0) params.push('tarcat_hoog=' + encodeURIComponent(p.tarcatHoog.join(',')));
+        // (opts.ignoreFilters: ook negeren als er chips actief zijn, voor
+        // de server-naamzoek als terugval naast de lokale index).
+        if (!opts.ignoreFilters) {
+            const p = window.filterParamsFromGuids ? window.filterParamsFromGuids(window.currentFilters || []) : { country: null, facilities: [], tarcatLaag: [], tarcatHoog: [] };
+            if (p.country) params.push('country=' + encodeURIComponent(p.country));
+            if (p.facilities && p.facilities.length > 0) params.push('facilities=' + encodeURIComponent(p.facilities.join(',')));
+            if (p.tarcatLaag && p.tarcatLaag.length > 0) params.push('tarcat_laag=' + encodeURIComponent(p.tarcatLaag.join(',')));
+            if (p.tarcatHoog && p.tarcatHoog.length > 0) params.push('tarcat_hoog=' + encodeURIComponent(p.tarcatHoog.join(',')));
+        }
 
         let url = (window.API_BASE || 'https://svr-backend.e60-manuels.workers.dev') + '/api/map-objects?';
         url += params.join('&');
@@ -268,6 +290,116 @@ function getCampingNameMatches(q) {
 
     window.findLocalCampingMatches = function(q) {
         return getCampingNameMatches(q);
+    };
+
+    // Server-terugval voor de zoekhulp: de lokale campingindex dekt alleen
+    // de startlading (500 km rond Nederland-centrum), dus campings daar-
+    // buiten (bv. chantegril op 777 km) komen nooit in de suggesties voor.
+    // /api/objects zonder lat/lng zoekt wereldwijd op naam/plaats en geeft
+    // maximaal 12 resultaten; de uitkomst wordt per zoekterm gecachet.
+    const serverSuggestionCache = {};
+    window.fetchServerCampingSuggestions = async function(q) {
+        const query = String(q || '').trim();
+        if (query.length < 3) return [];
+        const cacheKey = normalizeSearchText(query);
+        if (serverSuggestionCache[cacheKey]) return serverSuggestionCache[cacheKey];
+        try {
+            const apiBase = window.API_BASE || 'https://svr-backend.e60-manuels.workers.dev';
+            const res = await fetch(apiBase + '/api/objects?search=' + encodeURIComponent(query) + '&page=0');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const suggestions = (data.objects || [])
+                .filter(o => o && o.id && o.properties && o.properties.name && o.geometry && o.geometry.coordinates)
+                .map(o => {
+                    const coords = o.geometry.coordinates;
+                    const camping = {
+                        id: o.id,
+                        geometry: { coordinates: [coords[0], coords[1]] },
+                        properties: {
+                            name: o.properties.name,
+                            adres: o.properties.adres || null,
+                            address: o.properties.adres || null,
+                            city: o.properties.city || '',
+                            type_camping: parseInt(o.properties.type_camping) || 0,
+                            lat: coords[1],
+                            lng: coords[0]
+                        },
+                        distM: 0
+                    };
+                    return {
+                        type: 'camping',
+                        label: String(o.properties.name || '').trim() + (o.properties.city ? ` (${o.properties.city})` : ''),
+                        value: String(o.properties.name || '').trim(),
+                        id: o.id,
+                        camping: camping
+                    };
+                });
+            serverSuggestionCache[cacheKey] = suggestions;
+            return suggestions;
+        } catch (e) {
+            return [];
+        }
+    };
+
+    // Voeg campings toe aan de lokale zoekindex (zonder duplicaten), zodat
+    // een eenmaal via de server gevonden omgeving daarna lokaal vindbaar is.
+    function mergeCampingIntoSearchIndex(campings) {
+        if (!Array.isArray(window.campingSearchIndex)) window.campingSearchIndex = [];
+        const known = new Set(window.campingSearchIndex.map(e => e.camping && e.camping.id));
+        (campings || []).forEach(o => {
+            if (!o || !o.id || !o.properties || !o.properties.name || known.has(o.id)) return;
+            window.campingSearchIndex.push({
+                camping: o,
+                name: String(o.properties.name).trim(),
+                n: normalizeSearchText(o.properties.name)
+            });
+            known.add(o.id);
+        });
+    }
+
+    // Eenmalige globale terugval: alle campings in één keer ophalen en in
+    // de (accent-gevouwen) lokale index mergen. Nodig voor zoektermen die
+    // lokaal én op de server missen — de server-LIKE is teken-exact, dus
+    // "kralovec" vindt "královec" daar niet. Wordt alleen bij zo'n misser
+    // aangeroepen en hooguit één keer per sessie uitgevoerd (promise
+    // gecached; bij een netwerkfout mag de volgende misser het opnieuw
+    // proberen). Daarna is elke camping lokaal accent-ongevoelig vindbaar.
+    let globalCampingIndexPromise = null;
+    window.ensureGlobalCampingIndex = function() {
+        if (!globalCampingIndexPromise) {
+            globalCampingIndexPromise = (async function() {
+                const objects = await window.fetchCampingObjects(null, null, { noGeo: true, ignoreFilters: true });
+                mergeCampingIntoSearchIndex(objects);
+                return objects;
+            })();
+            globalCampingIndexPromise.catch(function() { globalCampingIndexPromise = null; });
+        }
+        return globalCampingIndexPromise;
+    };
+
+    // Zorg dat de omgeving van één gezochte camping geladen is: render-
+    // CampingResults neemt bij één match de 10 dichtstbijzijnde campings
+    // uit window.staticCampsites, dus een match van buiten de huidige
+    // lading (bv. via de server gevonden) heeft eerst zijn eigen buurt
+    // nodig — anders toont de kaart de dichtstbijzijnde NL-campings.
+    window.ensureCampingNeighbourhood = async function(match) {
+        if (!match || !match.id || !match.geometry || !match.geometry.coordinates) return match;
+        const current = Array.isArray(window.staticCampsites) ? window.staticCampsites : [];
+        const existing = current.find(o => o && o.id === match.id);
+        if (existing) return existing;
+        try {
+            const lat = match.geometry.coordinates[1];
+            const lng = match.geometry.coordinates[0];
+            const objects = await window.fetchCampingObjects(lat, lng);
+            if (objects && objects.length > 0) {
+                window.staticCampsites = objects;
+                mergeCampingIntoSearchIndex(objects);
+                return objects.find(o => o && o.id === match.id) || match;
+            }
+        } catch (e) {
+            logDebug("Buurt laden rond camping-match mislukt: " + e.message);
+        }
+        return match;
     };
 
     window.getCoordinatesWeb = async function(place) {
@@ -3495,40 +3627,99 @@ $searchInput.on('keydown', function(e) {
     }
 });
 
+let suggestionFetchToken = 0;
+let suggestionDebounceTimer = null;
+
 $searchInput.on('input', function() {
     const q = $(this).val();
     $('#searchResetBtn').toggle(q.length > 0);
+    const fetchToken = ++suggestionFetchToken;
+    clearTimeout(suggestionDebounceTimer);
     if (q.length < 3) { $suggestionsList.hide(); return; }
-    const suggestions = window.getSuggestionsLocal(q);
-    $suggestionsList.empty();
-    if (suggestions.length === 0) { $suggestionsList.hide(); return; }
-    suggestions.forEach(suggestion => {
-        const $li = $('<li class="suggestion-item"></li>');
-        if (suggestion.type === 'camping') {
-            $li.append($('<span class="suggestion-camp-icon"></span>'));
-            $li.append(document.createTextNode(' ' + suggestion.label));
-        } else {
-            $li.text(`📍 ${suggestion.label}`);
-        }
-        $li.on('click', (e) => {
-            e.stopPropagation();
-            window._searchIntent = suggestion.type;
-            $searchInput.val(suggestion.type === 'place' ? suggestion.label : suggestion.value);
-            $suggestionsList.hide();
-            // Desktop: sluit een open detail-/filterpaneel zodat de zoekresultaten
-            // zichtbaar worden en ruim de bijbehorende history-entry op.
-            if (isDesktopView()) {
-                window.closeRightPanel();
-                if (history.state && (history.state.view === 'detail' || history.state.view === 'filters' || history.state.view === 'favorites')) {
-                    history.back();
-                }
+
+    const renderSuggestionList = function(suggestions) {
+        $suggestionsList.empty();
+        if (suggestions.length === 0) { $suggestionsList.hide(); return; }
+        suggestions.forEach(suggestion => {
+            const $li = $('<li class="suggestion-item"></li>');
+            if (suggestion.type === 'camping') {
+                $li.append($('<span class="suggestion-camp-icon"></span>'));
+                $li.append(document.createTextNode(' ' + suggestion.label));
+            } else {
+                $li.text(`📍 ${suggestion.label}`);
             }
-            window.performSearch();
+            $li.on('click', (e) => {
+                e.stopPropagation();
+                window._searchIntent = suggestion.type;
+                // Campingobject van de suggestie meenemen: een server-
+                // suggestie staat niet in de lokale index, dus alleen op
+                // de naam zoeken zou hem missen.
+                window._searchCamping = (suggestion.type === 'camping' && suggestion.camping) ? suggestion.camping : null;
+                $searchInput.val(suggestion.type === 'place' ? suggestion.label : suggestion.value);
+                $suggestionsList.hide();
+                // Desktop: sluit een open detail-/filterpaneel zodat de zoekresultaten
+                // zichtbaar worden en ruim de bijbehorende history-entry op.
+                if (isDesktopView()) {
+                    window.closeRightPanel();
+                    if (history.state && (history.state.view === 'detail' || history.state.view === 'filters' || history.state.view === 'favorites')) {
+                        history.back();
+                    }
+                }
+                window.performSearch();
+            });
+            $suggestionsList.append($li);
         });
-        $suggestionsList.append($li);
-    });
-    $suggestionsList.show();
+        $suggestionsList.show();
+    };
+
+    // Lokale suggesties direct tonen (plaatsen + campings uit de index)…
+    const localSuggestions = window.getSuggestionsLocal(q);
+    renderSuggestionList(localSuggestions);
+
+    // …en daarna debounced server-campings aanvullen voor wat de lokale
+    // index mist (buiten de 500 km-startlading). Alleen als de invoer nog
+    // dezelfde is tegen de tijd dat de server antwoordt.
+    if (!window.fetchServerCampingSuggestions) return;
+    suggestionDebounceTimer = setTimeout(async function() {
+        const serverSuggestions = await window.fetchServerCampingSuggestions(q);
+        if (fetchToken !== suggestionFetchToken) return;
+        if (normalizeSearchText($searchInput.val()) !== normalizeSearchText(q)) return;
+        if (!serverSuggestions.length) {
+            // Nog geen campinghit lokaal of op de server: dat wijst vaak op
+            // een accentteken dat de server-LIKE niet vouwt ("kralovec" vs
+            // "královec"). Haal dan eenmalig de globale index binnen en
+            // toon opnieuw — de lokale index vouwt accenten wel.
+            const hasLocalCamping = localSuggestions.some(s => s.type === 'camping');
+            if (hasLocalCamping || !window.ensureGlobalCampingIndex) return;
+            try { await window.ensureGlobalCampingIndex(); } catch (e) { return; }
+            if (fetchToken !== suggestionFetchToken) return;
+            if (normalizeSearchText($searchInput.val()) !== normalizeSearchText(q)) return;
+            renderSuggestionList(window.getSuggestionsLocal(q).slice(0, 10));
+            return;
+        }
+        const knownIds = new Set(localSuggestions.filter(s => s.type === 'camping').map(s => s.id));
+        const extra = serverSuggestions.filter(s => !knownIds.has(s.id));
+        if (!extra.length) return;
+        renderSuggestionList([...localSuggestions, ...extra].slice(0, 10));
+    }, 350);
 });
+
+// Campingnaam-zoek: actieve filters wissen zodat de camping altijd
+// getoond wordt, ongeacht welke filters er actief waren.
+function clearFiltersForCampingSearch() {
+    if (window.currentFilters && window.currentFilters.length > 0) {
+        window.currentFilters = [];
+        const fOverlay = document.getElementById('svr-filter-overlay');
+        if (fOverlay) fOverlay.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+        const btn = document.getElementById('filterBtn');
+        if (btn) { btn.style.background = 'white'; btn.style.color = '#333'; }
+        const headerBar = document.getElementById('active-filters-bar');
+        if (headerBar) headerBar.innerHTML = '';
+        document.body.classList.remove('has-filters');
+        const svrHeader = document.querySelector('.svr-header');
+        if (svrHeader) svrHeader.classList.remove('has-filters');
+    }
+}
 
 window.performSearch = async function(forceAPI = false) {
     if (isSearching) return;
@@ -3545,26 +3736,27 @@ window.performSearch = async function(forceAPI = false) {
     // expliciet gekozen camping ('camping') direct naar de lokale campingnamen.
     const searchIntent = window._searchIntent;
     window._searchIntent = null;
+    // Door een suggestie-klik meegegeven campingobject (ook voor server-
+    // suggesties van buiten de lokale index); eenmalig verbruiken.
+    const presetCamping = window._searchCamping;
+    window._searchCamping = null;
 
-    // Expliciet gekozen camping-suggestie: direct lokaal op naam zoeken.
+    // Expliciet gekozen camping-suggestie: direct op naam zoeken. Het
+    // meegegeven object heeft voorrang (kan van de server komen en dus
+    // ontbreken in de lokale index); bij één match wordt zo nodig eerst
+    // de buurt van die camping geladen.
     if (searchIntent === 'camping' && q) {
-        const matches = window.findLocalCampingMatches(q);
+        const matches = (presetCamping && presetCamping.id)
+            ? [presetCamping]
+            : window.findLocalCampingMatches(q);
         if (matches.length > 0) {
-            // Campingnaam-zoek: actieve filters wissen zodat de camping altijd
-            // getoond wordt, ongeacht welke filters er actief waren.
-            if (window.currentFilters && window.currentFilters.length > 0) {
-                window.currentFilters = [];
-                const fOverlay = document.getElementById('svr-filter-overlay');
-                if (fOverlay) fOverlay.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-                const btn = document.getElementById('filterBtn');
-                if (btn) { btn.style.background = 'white'; btn.style.color = '#333'; }
-                const headerBar = document.getElementById('active-filters-bar');
-                if (headerBar) headerBar.innerHTML = '';
-                document.body.classList.remove('has-filters');
-                const svrHeader = document.querySelector('.svr-header');
-                if (svrHeader) svrHeader.classList.remove('has-filters');
+            clearFiltersForCampingSearch();
+            if (matches.length === 1) {
+                const match = await window.ensureCampingNeighbourhood(matches[0]);
+                renderCampingResults(match ? [match] : matches, { campingName: true });
+            } else {
+                renderCampingResults(matches, { campingName: true });
             }
-            renderCampingResults(matches, { campingName: true });
             isSearching = false;
             return;
         }
@@ -3582,26 +3774,38 @@ window.performSearch = async function(forceAPI = false) {
         sLat = currentUserLatLng.lat; sLng = currentUserLatLng.lng;
     }
 
-    // Plaats niet gevonden: val terug op campingnamen uit de lokale dataset
-    // (niet bij een expliciet gekozen plaats-suggestie). Werkt ook offline.
+    // Plaats niet gevonden: val terug op campingnamen (niet bij een
+    // expliciet gekozen plaats-suggestie). Eerst de lokale index (werkt
+    // offline); mist de camping daarin — bv. buiten de 500 km-startlading
+    // — dan alsnog serverbreed op naam/plaats zoeken.
     if (!coords && q && searchIntent !== 'place') {
-        const matches = window.findLocalCampingMatches(q);
-        if (matches.length > 0) {
-            // Campingnaam-zoek (fallback): actieve filters wissen zodat de
-            // camping altijd getoond wordt.
-            if (window.currentFilters && window.currentFilters.length > 0) {
-                window.currentFilters = [];
-                const fOverlay = document.getElementById('svr-filter-overlay');
-                if (fOverlay) fOverlay.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-                const btn = document.getElementById('filterBtn');
-                if (btn) { btn.style.background = 'white'; btn.style.color = '#333'; }
-                const headerBar = document.getElementById('active-filters-bar');
-                if (headerBar) headerBar.innerHTML = '';
-                document.body.classList.remove('has-filters');
-                const svrHeader = document.querySelector('.svr-header');
-                if (svrHeader) svrHeader.classList.remove('has-filters');
+        let matches = window.findLocalCampingMatches(q);
+        if (matches.length === 0 && navigator.onLine) {
+            try {
+                const serverMatches = await window.fetchCampingObjects(null, null, { search: q, noGeo: true, ignoreFilters: true });
+                if (serverMatches && serverMatches.length > 0) matches = serverMatches.slice(0, 50);
+            } catch (e) {
+                logDebug("Server-naamzoek mislukt: " + e.message);
             }
-            renderCampingResults(matches, { campingName: true });
+        }
+        if (matches.length === 0 && navigator.onLine && window.ensureGlobalCampingIndex) {
+            // Server-LIKE is teken-exact (accenten vouwen niet): alsnog de
+            // globale index binnenhalen en accent-ongevoelig lokaal zoeken.
+            try {
+                await window.ensureGlobalCampingIndex();
+                matches = window.findLocalCampingMatches(q);
+            } catch (e) {
+                logDebug("Globale campingindex laden mislukt: " + e.message);
+            }
+        }
+        if (matches.length > 0) {
+            clearFiltersForCampingSearch();
+            if (matches.length === 1) {
+                const match = await window.ensureCampingNeighbourhood(matches[0]);
+                renderCampingResults(match ? [match] : matches, { campingName: true });
+            } else {
+                renderCampingResults(matches, { campingName: true });
+            }
             isSearching = false;
             return;
         }
