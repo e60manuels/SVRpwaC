@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.94';
+const CACHE_NAME = 'svr-pwa-c-v1.7.95';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles';
 const ASSETS_TO_CACHE = [
   './',

@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.94"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.95"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -4444,14 +4444,15 @@ function sheetHalfHeightPx() {
 function setSelectedCamping(marker) {
     window.clearSelectedCamping();
     selectedCampingMarker = marker;
-    // Kleine zIndexOffset: de gele pin ligt net vóór de originele blauwe pin,
-    // maar pins lager op het scherm (die Leaflet normaal verder naar voren
-    // haalt) blijven de gele pin overlappen.
+    // Hoge zIndexOffset: Leaflet stapelt markers op scherm-y + deze offset,
+    // dus met 10000 (meer dan elke scherm-y) ligt de gele pin altijd
+    // volledig boven alle andere markers, ook clusters en de centrum-pin
+    // (offset 2000). Bewuste omkering van de eerdere kleine offset van 1.
     selectedCampingPin = L.marker(marker.getLatLng(), {
         icon: campingYellowPinIcon(),
         interactive: false,
         keyboard: false,
-        zIndexOffset: 1
+        zIndexOffset: 10000
     });
     top10Layer.addLayer(selectedCampingPin);
 
