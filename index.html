@@ -38,8 +38,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.73" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.73" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.79" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.79" />
 </head>
 <body>
 
@@ -79,7 +79,7 @@
             <div class="help-text">Wissel tussen Lijst en Kaart weergave</div>
             <div class="help-arrow arrow-right"></div>
         </div>
-        <div id="pwa-version-display" style="position: absolute; bottom: 5px; left: 35px; font-size: 10px; color: rgba(255,255,255,0.8); pointer-events: none;"></div>
+        <div style="position: absolute; bottom: 5px; left: 35px; display: flex; gap: 6px; font-size: 10px; color: rgba(255,255,255,0.8); pointer-events: none;"><span id="pwa-version-display"></span><span>pwaC</span></div>
     </div>
 
     <header class="svr-header">
@@ -147,7 +147,6 @@
         <button class="map-stack-btn" id="filterBtn" onclick="window.toggle_filters()">
             <i class="fas fa-sliders"></i>
         </button>
-        <div class="stack-watermark">pwaC</div>
     </div>
 
     <div id="install-banner" class="install-banner" style="display: none;">
@@ -167,9 +166,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.73"></script>
-    <script src="js/app.js?v=1.7.73"></script>
-    <script src="js/pwa_install.js?v=1.7.73"></script>
+<script src="js/config.js?v=1.7.79"></script>
+    <script src="js/app.js?v=1.7.79"></script>
+    <script src="js/pwa_install.js?v=1.7.79"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {

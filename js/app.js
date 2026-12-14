@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.73"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.79"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1446,9 +1446,9 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-collapsed', snap === 'collapsed');
         document.body.classList.toggle('sheet-peek', snap === 'peek');
 
-        // De locatieknop (huidige positie) is één van de drie actieknoppen en
-        // staat altijd in de stack, ook in 'half' en 'vol': de stack heeft een
-        // vaste plek boven het sheet en schuift niet mee met de sheetstand.
+        // De locatieknop (huidige positie) is één van de actieknoppen en
+        // staat altijd in de stack, ook in 'half' en 'vol'. De stack volgt
+        // de sheetstand (zie .map-actions-stack in local_style.css).
         if (!isDesktopView() && typeof window.jQuery === 'function') {
             window.jQuery('#locateBtn').show();
         }
@@ -1475,7 +1475,17 @@ window.hideFilterOverlay = function() {
         // moet die blijven staan — anders verliest de gebruiker hem zodra
         // hij verder omhoog veegt.
         if (snap === 'vol' && listEl) {
-            const activeCard = listEl.querySelector('.sheet-item-active');
+            let activeCard = listEl.querySelector('.sheet-item-active');
+            if (!activeCard) {
+                // Selectie was gewist (via 'peek'/'collapsed'): herstel hem
+                // voor de eerst zichtbare tegel, zodat er in de volle lijst
+                // ook altijd precies één tegel gemarkeerd is.
+                const card = firstVisibleCard();
+                if (card && typeof window.syncMobileSelectionForCard === 'function') {
+                    window.syncMobileSelectionForCard(card);
+                    activeCard = listEl.querySelector('.sheet-item-active');
+                }
+            }
             if (activeCard) alignCardToTop(activeCard);
             else if (listEl.scrollTop > 0) listEl.scrollTop = 0;
         }
@@ -1484,9 +1494,21 @@ window.hideFilterOverlay = function() {
             const card = (halfTargetCard && halfTargetCard.isConnected ? halfTargetCard : null) ||
                 listEl.querySelector('.sheet-item-active') || firstVisibleCard();
             if (card && card.isConnected) {
+                // Altijd een actieve tegel in de tussenstand: de selectie
+                // voor deze tegel opnieuw vastzetten (gele pin + rand +
+                // driehoeken). Zonder dit kwam de rand pas terug na de
+                // eerste horizontale veeg, omdat alleen de settle-handler
+                // de selectie bijwerkte. In 'peek'/'collapsed' blijft de
+                // selectie bewust gewist (lijst onzichtbaar, geen pin).
+                if (typeof window.syncMobileSelectionForCard === 'function') {
+                    window.syncMobileSelectionForCard(card);
+                }
                 fitHalfToCard(card);
                 syncCarouselToCard(card, false);
             }
+            scheduleCarouselHint();
+        } else {
+            cancelCarouselHint(false);
         }
     }
 
@@ -1609,6 +1631,7 @@ window.hideFilterOverlay = function() {
     }
 
     function onCarouselSettled() {
+        if (carouselHintPlaying) return;
         if (state !== 'half' || !listEl) return;
         const cards = carouselCards();
         if (!cards.length) return;
@@ -1619,6 +1642,118 @@ window.hideFilterOverlay = function() {
         if (typeof window.syncMobileSelectionForCard === 'function') {
             window.syncMobileSelectionForCard(card);
         }
+        // Ook vanuit de settle plannen (niet alleen vanuit applySnap): zo
+        // speelt de hint ook als 'half' zonder actieve tegel binnenkwam en
+        // de selectie pas bij deze settle is bijgewerkt.
+        scheduleCarouselHint();
+    }
+
+    // Eenmalige veeghint in de halve stand: de carousel schuift kort opzij en
+    // terug (de chevrons op de actieve tegel pulseren mee via de CSS-klasse
+    // 'carousel-hint'), zodat de gebruiker ziet dat er naast de tegel nog een
+    // tegel ligt. Speelt alleen tot de gebruiker zelf horizontaal veegt;
+    // daarna zet die veeg het vlaggetje hieronder. Tijdens de hint mag de
+    // settle-handler de selectie niet bijwerken (zie onCarouselSettled).
+    const CAROUSEL_HINT_SEEN_KEY = 'svrc_half_swipe_hint_seen_v2';
+    let carouselHintPlaying = false;
+    let carouselHintTimer = 0;
+    let carouselHintTimers = [];
+    let carouselHintStartPos = 0;
+    let carouselHintPrevSnap = '';
+
+    // Bewust sessionStorage i.p.v. localStorage: de hint mag bij een verse
+    // appstart wél weer spelen. Met localStorage zette één horizontale veeg
+    // (bijv. om de tegels te bekijken) het vlaggetje voorgoed, waarna een
+    // koude start nooit meer een beweging liet zien.
+    function carouselHintSeen() {
+        try { return sessionStorage.getItem(CAROUSEL_HINT_SEEN_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    function markCarouselHintSeen() {
+        try { sessionStorage.setItem(CAROUSEL_HINT_SEEN_KEY, '1'); } catch (e) { /* geen sessionStorage: hint blijft terugkomen */ }
+        cancelCarouselHint(false);
+    }
+
+    // Tijdens de hint moet scroll-snap even uit: met 'x mandatory' snapt elke
+    // scrollTo naar een niet-snappositie (44px naast een tegel) direct terug
+    // naar 0 — ook een instant scrollLeft. De snap gaat eraf vóór de eerste
+    // heen-scroll en er weer op als de carousel terug op startPos staat.
+    function restoreCarouselSnap() {
+        if (listEl) listEl.style.scrollSnapType = carouselHintPrevSnap;
+    }
+
+    function cancelCarouselHint(restorePos) {
+        if (carouselHintTimer) { clearTimeout(carouselHintTimer); carouselHintTimer = 0; }
+        carouselHintTimers.forEach(function (t) { clearTimeout(t); });
+        carouselHintTimers = [];
+        if (listEl) listEl.classList.remove('carousel-hint');
+        const wasPlaying = carouselHintPlaying;
+        carouselHintPlaying = false;
+        restoreCarouselSnap();
+        if (restorePos && wasPlaying && listEl) {
+            listEl.scrollTo({ left: carouselHintStartPos, behavior: 'auto' });
+        }
+    }
+
+    function playCarouselHint(retriesDone) {
+        carouselHintTimer = 0;
+        retriesDone = retriesDone || 0;
+        if (carouselHintSeen() || prefersReducedMotion()) return;
+        if (state !== 'half' || !listEl || isDesktopView()) return;
+        if (document.body.classList.contains('panel-open')) return;
+        const cards = carouselCards();
+        if (cards.length < 2) return;
+        // Zonder actieve tegel (bijv. omhoog vegen vanuit 'peek', waar de
+        // selectie gewist is) volstaat de eerste zichtbare tegel als basis:
+        // de hint zelf raakt de selectie toch niet (zie onCarouselSettled).
+        const activeCard = listEl.querySelector('.sheet-item-active') || firstVisibleCard();
+        if (!activeCard) return;
+        const idx = cards.indexOf(activeCard);
+        if (idx < 0) return;
+        const startPos = carouselTargetForCard(activeCard);
+        // Ruime tolerantie: de snappositie op een echt toestel kan een paar
+        // tientallen px naast carouselTargetForCard liggen. De heen-scroll
+        // naar startPos + richting corrigeert dat vanzelf.
+        if (Math.abs(carouselScrollPos() - startPos) > 80) {
+            // Nog niet neergestreken (bijv. net geland na een koude start):
+            // een paar keer opnieuw proberen i.p.v. de hint stilletjes te
+            // laten vallen.
+            if (retriesDone < 3) {
+                carouselHintTimer = setTimeout(function () { playCarouselHint(retriesDone + 1); }, 400);
+            }
+            return;
+        }
+        const direction = idx < cards.length - 1 ? 1 : -1;
+        const distance = 44;
+        carouselHintStartPos = startPos;
+        carouselHintPlaying = true;
+        carouselHintPrevSnap = listEl.style.scrollSnapType || '';
+        listEl.style.scrollSnapType = 'none';
+        listEl.classList.add('carousel-hint');
+        // Twee heen-en-weerbewegingen, zodat de hint ook opvalt als iemand
+        // net even niet oplette bij de eerste.
+        listEl.scrollTo({ left: startPos + direction * distance, behavior: 'smooth' });
+        const step = function (fn, ms) {
+            carouselHintTimers.push(setTimeout(function () {
+                if (!carouselHintPlaying || !listEl) return;
+                fn();
+            }, ms));
+        };
+        step(function () { listEl.scrollTo({ left: startPos, behavior: 'smooth' }); }, 480);
+        step(function () { listEl.scrollTo({ left: startPos + direction * distance, behavior: 'smooth' }); }, 980);
+        step(function () { listEl.scrollTo({ left: startPos, behavior: 'smooth' }); }, 1480);
+        step(function () {
+            carouselHintPlaying = false;
+            carouselHintTimers = [];
+            if (listEl) listEl.classList.remove('carousel-hint');
+            restoreCarouselSnap();
+        }, 1980);
+    }
+
+    function scheduleCarouselHint() {
+        if (carouselHintPlaying) return;
+        if (carouselHintTimer) clearTimeout(carouselHintTimer);
+        carouselHintTimer = setTimeout(function () { playCarouselHint(0); }, 750);
     }
 
     let carouselSettleTimer = 0;
@@ -1685,6 +1820,7 @@ window.hideFilterOverlay = function() {
     let touchStartScroll = 0;
     let suppressClickUntil = 0;
     listEl.addEventListener('touchstart', function (e) {
+        cancelCarouselHint(true);
         if (e.touches.length !== 1) { touchStartY = 0; touchStartX = 0; return; }
         touchStartY = e.touches[0].clientY;
         touchStartX = e.touches[0].clientX;
@@ -1705,6 +1841,7 @@ window.hideFilterOverlay = function() {
     listEl.addEventListener('touchend', function (e) {
         if (!touchStartX || !e.changedTouches || !e.changedTouches.length) return;
         const dx = e.changedTouches[0].clientX - touchStartX;
+        if (state === 'half' && Math.abs(dx) > 24) markCarouselHintSeen();
         if (state === 'half' && Math.abs(dx) > 10) suppressClickUntil = Date.now() + 450;
         if (state === 'half' && Math.abs(dx) > 40 && Math.abs(carouselScrollPos() - touchStartScroll) < 10) {
             pageCarousel(dx < 0 ? 1 : -1);

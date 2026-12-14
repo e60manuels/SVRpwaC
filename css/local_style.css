@@ -214,17 +214,6 @@
         #scroll_top_btn { display: none; }
         #scroll_top_btn.visible { display: flex; }
 
-        /* Subtiel watermerk onder de knoppen-stack */
-        .stack-watermark {
-            font-size: 10px;
-            color: rgba(0,0,0,0.35);
-            text-align: center;
-            padding-top: 3px;
-            pointer-events: none;
-            user-select: none;
-            letter-spacing: 0.5px;
-        }
-
         .camping-card { background: white; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; display: flex; flex-direction: column; }
         .card-body { padding: 10px 12px; }
         .card-body h3 { margin: 0 0 2px 0; font-family: 'Befalow', sans-serif; font-size: 25px; color: var(--svr-blue); font-weight: normal; }
@@ -1266,6 +1255,7 @@
     @media (prefers-reduced-motion: reduce) {
         body.sheet-half #sheet-list { scroll-behavior: auto; }
         #mobile-sheet { transition: none; }
+        .map-actions-stack { transition: none; }
     }
 
     /* Actieve camping in de lijst (marker-tap op mobiel) */
@@ -1274,6 +1264,71 @@
         outline-offset: -2px;
         border-radius: 8px;
         background: #eaf6fd;
+    }
+
+    /* Halve stand: ingevulde gele driehoeken als deel van de rand van de
+       actieve tegel, op de middenhoogte. De driehoek staat volledig buiten
+       de tegel; zijn basis ligt exact op de ingesnoerde randlijn (2px binnen
+       de kaartkant), zodat rand en driehoek één doorlopende gele vorm zijn —
+       geen aparte chevron/sticker, geen rand eromheen. Eerste tegel: alleen
+       rechts; daartussen: beide; laatste: alleen links. Via border-driehoeken:
+       de border-box van de pseudo begint op de randlijn (right/left -10px met
+       12px uitstulping = basis op 2px binnen de kaartkant) en de punt steekt
+       10px buiten de kaart, in de 12px-goot van de lijst. De actieve tegel
+       heeft in deze stand overflow:visible, anders knipt .camping-card
+       (overflow:hidden) de driehoek af; de kaartinhoud blijft binnen de
+       kaart, dus dat is veilig. */
+    body.sheet-half #sheet-list .sheet-item-active {
+        position: relative;
+        overflow: visible;
+        z-index: 1;
+    }
+    body.sheet-half #sheet-list .sheet-item-active::before,
+    body.sheet-half #sheet-list .sheet-item-active::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+        z-index: 2;
+        border-top: 11px solid transparent;
+        border-bottom: 11px solid transparent;
+    }
+    body.sheet-half #sheet-list .sheet-item-active::before {
+        display: none;
+        left: -10px;
+        border-right: 12px solid var(--svr-yellow);
+        transform: translateY(-50%);
+    }
+    body.sheet-half #sheet-list .sheet-item-active::after {
+        display: none;
+        right: -10px;
+        border-left: 12px solid var(--svr-yellow);
+        transform: translateY(-50%);
+    }
+    body.sheet-half #sheet-list .sheet-item-active:not(:first-child)::before {
+        display: block;
+    }
+    body.sheet-half #sheet-list .sheet-item-active:not(:last-child)::after {
+        display: block;
+    }
+
+    /* Eenmalige veeghint (zie scheduleCarouselHint in js/app.js): de chevron
+       aan de kant van de volgende tegel pulseert mee met de heen-en-weer-beweging. */
+    @keyframes svr-caret-pulse-right {
+        0%, 50%, 100% { transform: translateY(-50%) translateX(0); }
+        25%, 75% { transform: translateY(-50%) translateX(4px); }
+    }
+    @keyframes svr-caret-pulse-left {
+        0%, 50%, 100% { transform: translateY(-50%) translateX(0); }
+        25%, 75% { transform: translateY(-50%) translateX(-4px); }
+    }
+    body.sheet-half #sheet-list.carousel-hint .sheet-item-active::after {
+        animation: svr-caret-pulse-right 1s ease-in-out 2;
+    }
+    body.sheet-half #sheet-list.carousel-hint .sheet-item-active::before {
+        animation: svr-caret-pulse-left 1s ease-in-out 2;
     }
 
     #sheet-backdrop {
@@ -1291,15 +1346,19 @@
         visibility: visible;
     }
 
-    /* Actieknoppen (menu, huidige positie, scroll-naar-boven, filters): één
-       vaste plek net boven de tussenstand van het sheet, in peek, half én vol
-       gelijk. De stack schuift bewust níét mee met de sheetstand en heeft
-       daarom geen bottom-transition. Alleen bij een volledig ingeklapt sheet
-       (kaart op volledig scherm) staat hij onderaan. */
+    /* Actieknoppen (menu, huidige positie, scroll-naar-boven, filters):
+       dynamisch boven het sheet in peek/half, met dezelfde beweging als het
+       sheet zelf. In vol (en ingeklapt) staat de stack onderaan het scherm,
+       over de kaart resp. de lijst heen. */
     .map-actions-stack {
         z-index: 2000;
+        bottom: calc(var(--sheet-peek) + 12px);
+        transition: bottom 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    body.sheet-half .map-actions-stack {
         bottom: calc(var(--sheet-half) + 12px);
     }
+    body.sheet-vol .map-actions-stack,
     body.sheet-collapsed .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));
     }
