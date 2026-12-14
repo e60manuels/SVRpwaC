@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.92"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.94"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -151,8 +151,9 @@ function getCampingNameMatches(q) {
         // (opts.ignoreFilters: ook negeren als er chips actief zijn, voor
         // de server-naamzoek als terugval naast de lokale index).
         if (!opts.ignoreFilters) {
-            const p = window.filterParamsFromGuids ? window.filterParamsFromGuids(window.currentFilters || []) : { country: null, facilities: [], tarcatLaag: [], tarcatHoog: [] };
-            if (p.country) params.push('country=' + encodeURIComponent(p.country));
+            const p = window.filterParamsFromGuids ? window.filterParamsFromGuids(window.currentFilters || []) : { country: null, countries: [], facilities: [], tarcatLaag: [], tarcatHoog: [] };
+            if (p.countries && p.countries.length) params.push('country=' + encodeURIComponent(p.countries.join(',')));
+            else if (p.country) params.push('country=' + encodeURIComponent(p.country));
             if (p.facilities && p.facilities.length > 0) params.push('facilities=' + encodeURIComponent(p.facilities.join(',')));
             if (p.tarcatLaag && p.tarcatLaag.length > 0) params.push('tarcat_laag=' + encodeURIComponent(p.tarcatLaag.join(',')));
             if (p.tarcatHoog && p.tarcatHoog.length > 0) params.push('tarcat_hoog=' + encodeURIComponent(p.tarcatHoog.join(',')));
@@ -898,16 +899,19 @@ window.hideFilterOverlay = function() {
 
     // Vertaal geselecteerde guids naar API params (country + facilities + tariefcategorie)
     window.filterParamsFromGuids = function(guids) {
-        const result = { country: null, facilities: [], tarcatLaag: [], tarcatHoog: [] };
+        const result = { country: null, countries: [], facilities: [], tarcatLaag: [], tarcatHoog: [] };
         const lookup = window._filterLookup || {};
         (guids || []).forEach(guid => {
             const api = lookup[guid];
             if (!api) return;
-            if (api.country && !result.country) result.country = api.country;
+            if (api.country && !result.countries.includes(api.country)) result.countries.push(api.country);
             if (api.facility && !result.facilities.includes(api.facility)) result.facilities.push(api.facility);
             if (api.tarcat === 'laag' && !result.tarcatLaag.includes(api.value)) result.tarcatLaag.push(api.value);
             if (api.tarcat === 'hoog' && !result.tarcatHoog.includes(api.value)) result.tarcatHoog.push(api.value);
         });
+        // De API neemt comma-gescheiden landen (unie van de resultaten);
+        // `country` blijft als eerste land bestaan voor bestaande checks.
+        result.country = result.countries.length ? result.countries.join(',') : null;
         return result;
     };
 
@@ -3839,7 +3843,15 @@ window.performSearch = async function(forceAPI = false) {
         return;
     }
 
+    // Landfilter zonder plaatszoekopdracht: er is geen zoekcentrum om te
+    // markeren (de resultaten zijn het hele land, zie renderResults), dus
+    // geen rode punaise op het Nederlandse startpunt laten staan.
+    const countryOnlySearch = !coords && window.filterParamsFromGuids ?
+        window.filterParamsFromGuids(window.currentFilters || []).country : null;
+    if (countryOnlySearch && centerMarker) { map.removeLayer(centerMarker); centerMarker = null; }
+
     // Update de rode punaise naar de nieuwe locatie
+    if (!countryOnlySearch) {
     if (centerMarker) map.removeLayer(centerMarker);
     centerMarker = L.marker([sLat, sLng], {
         icon: L.divIcon({
@@ -3850,6 +3862,7 @@ window.performSearch = async function(forceAPI = false) {
         }),
         zIndexOffset: 2000
     }).addTo(map);
+    }
 
     // UNIFIED SEARCH & FILTER LOGIC (API Delivery)
     logDebug(`Unified Search/Filter: ${q ? "Zoeken naar " + q : "Alleen filters"}`);
@@ -3865,7 +3878,9 @@ window.performSearch = async function(forceAPI = false) {
         window.staticCampsites = objects;
         window.skipFitBounds = false;
         const placeName = (q && coords) ? q.split(" (")[0].split(",")[0].trim() : null;
-        renderResults(objects, sLat, sLng, { showRelevance: true, placeName: placeName });
+        const activeCountries = window.filterParamsFromGuids ?
+            (window.filterParamsFromGuids(window.currentFilters || []).countries || []) : [];
+        renderResults(objects, sLat, sLng, { showRelevance: true, placeName: placeName, countries: (!placeName && activeCountries.length) ? activeCountries : null });
         window.hasDataOnScreen = true;
 
         // Zorg dat er op mobiel een history-entry bovenop ligt waarop de
@@ -4746,7 +4761,7 @@ function renderResults(objects, cLat, cLng, opts) {
         }
         return;
     }
-    const bounds = L.latLngBounds([cLat, cLng]);
+    let bounds = L.latLngBounds([cLat, cLng]);
     objects.forEach((obj, index) => {
         const p = obj.properties, g = obj.geometry; if (!g) return;
 
@@ -4774,9 +4789,24 @@ function renderResults(objects, cLat, cLng, opts) {
         }
     });
 
+    // Landfilter zonder plaatszoekopdracht: de resultaten zijn het hele
+    // land (de API negeert lat/lng/radius zodra country meekomt), dus de
+    // kaart hoort het land te tonen i.p.v. een zoom tussen zoekcentrum en
+    // de eerste tien resultaten, en de balk hoort het land te noemen i.p.v.
+    // een straalbereik rond een centrum dat er niet toe doet.
+    if (opts && opts.countries && opts.countries.length && shown.length > 0) {
+        bounds = L.latLngBounds(shown.map(o => [o.geometry.coordinates[1], o.geometry.coordinates[0]]));
+    }
+
     if (window.mobileSheet) {
         const plainLabel = shownCount === 0 ? 'Geen campings' : 'Alle campings';
+        const countryList = (opts && opts.countries) ? opts.countries : [];
+        const countryNames = countryList.length <= 1 ? countryList.join('') :
+            countryList.slice(0, -1).join(', ') + ' en ' + countryList[countryList.length - 1];
+        const countryLabel = shownCount === 0 ? 'Geen campings' :
+            shownCount + (shownCount === 1 ? ' camping in ' : ' campings in ') + countryNames;
         window.mobileSheet.setTitle(
+            countryList.length ? countryLabel :
             opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng, opts.placeName) : plainLabel
         );
         if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
