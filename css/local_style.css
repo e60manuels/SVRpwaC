@@ -1270,7 +1270,7 @@
 
     /* Actieve camping in de lijst (marker-tap op mobiel) */
     #sheet-list .sheet-item-active {
-        outline: 2px solid var(--svr-blue);
+        outline: 2px solid var(--svr-yellow);
         outline-offset: -2px;
         border-radius: 8px;
         background: #eaf6fd;
@@ -1291,14 +1291,14 @@
         visibility: visible;
     }
 
-    /* Actieknoppen staan altijd op dezelfde plek en in dezelfde grootte, in
-       welke stand het sheet ook staat. Ze zitten boven het sheet zodat ze
-       altijd bereikbaar blijven: filters en het hamburger-menu moeten ook
-       bij een volledig geopende lijst gewoon blijven werken. */
+    /* Actieknoppen (menu, huidige positie, scroll-naar-boven, filters): één
+       vaste plek net boven de tussenstand van het sheet, in peek, half én vol
+       gelijk. De stack schuift bewust níét mee met de sheetstand en heeft
+       daarom geen bottom-transition. Alleen bij een volledig ingeklapt sheet
+       (kaart op volledig scherm) staat hij onderaan. */
     .map-actions-stack {
         z-index: 2000;
-        bottom: calc(var(--sheet-peek) + 12px);
-        transition: bottom 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+        bottom: calc(var(--sheet-half) + 12px);
     }
     body.sheet-collapsed .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));

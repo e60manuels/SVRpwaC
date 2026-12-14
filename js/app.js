@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.70"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.73"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -779,15 +779,57 @@ window.hideFilterOverlay = function() {
         return result;
     };
 
+    // Filterdata (landen + faciliteiten met aantallen) verandert alleen bij een
+    // backend-sync. Cache de respons in localStorage met de app-versie en een
+    // TTL van 24 uur, zodat het openen van het filterpaneel de D1-database
+    // vrijwel nooit hoeft te raken.
+    const FILTER_DATA_CACHE_KEY = 'svrc_filter_data_cache';
+    const FILTER_DATA_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+    function readFilterDataCache() {
+        try {
+            const raw = localStorage.getItem(FILTER_DATA_CACHE_KEY);
+            if (!raw) return null;
+            const entry = JSON.parse(raw);
+            return (entry && entry.data) ? entry : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function loadFilterData() {
+        const cached = readFilterDataCache();
+        const now = Date.now();
+        if (cached && cached.version === window.SVR_PWA_VERSION && (now - cached.fetchedAt) < FILTER_DATA_CACHE_TTL_MS) {
+            logDebug("Filterdata uit cache (localStorage) geladen.");
+            return cached.data;
+        }
+        try {
+            const apiBase = window.API_BASE || 'https://svr-backend.e60-manuels.workers.dev';
+            const res = await fetch(apiBase + '/api/filter-data');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            try {
+                localStorage.setItem(FILTER_DATA_CACHE_KEY, JSON.stringify({ version: window.SVR_PWA_VERSION, fetchedAt: now, data: data }));
+            } catch (e) { /* localStorage vol/niet beschikbaar: gewoon zonder cache verder */ }
+            return data;
+        } catch (e) {
+            // Netwerkfout (of geen internet): serveer liever verouderde data uit
+            // de cache dan helemaal geen filterpaneel.
+            if (cached && cached.data) {
+                logDebug("Filterdata ophalen mislukt, verouderde cache gebruikt.");
+                return cached.data;
+            }
+            throw e;
+        }
+    }
+
     async function fetchFilterData() {
         if (window.isFetchingFilters) return;
         window.isFetchingFilters = true;
         try {
             logDebug("Filterdata ophalen via API...");
-            const apiBase = window.API_BASE || 'https://svr-backend.e60-manuels.workers.dev';
-            const res = await fetch(apiBase + '/api/filter-data');
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            const filterData = await res.json();
+            const filterData = await loadFilterData();
 
             const countries = (filterData.countries || []).filter(c => c && c.name);
             const facilities = (filterData.facilities || []).filter(f => f && f.name);
@@ -1404,12 +1446,11 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-collapsed', snap === 'collapsed');
         document.body.classList.toggle('sheet-peek', snap === 'peek');
 
-        // De locatieknop zet de kaart op jouw GPS-positie en toont dan de
-        // campings daaromheen. In de lijstweergave is dat nutteloos: je
-        // kijkt dan niet naar de kaart. Hij verdwijnt daarom zodra het
-        // sheet verder open staat dan de balk.
+        // De locatieknop (huidige positie) is één van de drie actieknoppen en
+        // staat altijd in de stack, ook in 'half' en 'vol': de stack heeft een
+        // vaste plek boven het sheet en schuift niet mee met de sheetstand.
         if (!isDesktopView() && typeof window.jQuery === 'function') {
-            window.jQuery('#locateBtn').toggle(snap === 'peek' || snap === 'collapsed');
+            window.jQuery('#locateBtn').show();
         }
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
@@ -2425,9 +2466,8 @@ function applyState(state) {
             if (isDesktop) {
                 $('#toggleView').hide().removeClass('visible');
             }
-            // Locate button: op desktop altijd zichtbaar; op mobiel wordt de
-            // zichtbaarheid door de sheet-controller geregeld (zie applySnap),
-            // want die schakelt hem uit zodra het sheet verder open staat.
+            // Locate button: op desktop altijd zichtbaar; op mobiel zit hij
+            // altijd in de actieknoppenstack (zichtbaarheid via applySnap).
             if (isDesktop) $('#locateBtn').show();
             break;
     }
@@ -3248,6 +3288,12 @@ window.performSearch = async function(forceAPI = false) {
     // UNIFIED SEARCH & FILTER LOGIC (API Delivery)
     logDebug(`Unified Search/Filter: ${q ? "Zoeken naar " + q : "Alleen filters"}`);
     try {
+        // Zonder gebouwde filterlookup kunnen actieve filterchips niet naar
+        // API-params vertaald worden. Haal de filterdata dan alsnog binnen
+        // (cache-eerst; netwerk alleen als de cache verlopen is).
+        if ((window.currentFilters || []).length > 0 && !window._filterLookup && window.fetchFilterData) {
+            await window.fetchFilterData();
+        }
         const objects = await window.fetchCampingObjects(sLat, sLng);
         objects.sort((a, b) => a.distM - b.distM);
         window.staticCampsites = objects;
@@ -4340,14 +4386,10 @@ window.initializeApp = function() {
     // This renders the initial map view with all campings
     window.loadStaticCampsites();
     
-    // Start background fetch of filter checkboxes (vinkjes) with a small delay
-    // This ensures the initial local render gets full CPU priority first.
-    setTimeout(() => {
-        if (window.fetchFilterData) {
-            logDebug("Starting delayed background filter fetch...");
-            window.fetchFilterData();
-        }
-    }, 1500);
+    // Filterdata wordt bewust níét meer op de achtergrond opgehaald bij de
+    // start: dat kostte bij elke start een volledige /api/filter-data-call.
+    // De data wordt pas geladen bij het eerste openen van het filterpaneel
+    // (zie toggle_filters) en daarna uit de localStorage-cache hergebruikt.
 
     if (!localStorage.getItem('svrc_help_shown')) {
         // Only set the flag if the help screen is shown as part of the initial flow
