@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.87"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.88"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1244,6 +1244,12 @@ window.hideFilterOverlay = function() {
         return;
     }
 
+    // Statische modus (v1.7.88): het sheet staat vast op 'half' — één
+    // scherm met kaart + tegel-carousel, geen verticale beweging. Alle
+    // dynamische code (slepen, snapstanden, backdrop) blijft aanwezig en
+    // is met SHEET_STATIC = false weer volledig te activeren.
+    const SHEET_STATIC = true;
+
     const SNAP_ORDER = ['peek', 'half', 'vol'];
     // Geen backdrop bij 'half': die lag over de hele kaart en maakte die
     // donker zodra het sheet omhoog kwam. Alleen bij de volledig openstaande
@@ -1525,6 +1531,10 @@ window.hideFilterOverlay = function() {
     function applySnap(snap, opts) {
         const options = opts || {};
         if (snapOrderIndex(snap) < 0) snap = 'peek';
+        if (SHEET_STATIC && !isDesktopView()) {
+            snap = 'half';
+            sheet.classList.add('is-static');
+        }
         const syncStartT = options.perfStartT || performance.now();
         const fromPx = renderedTranslateY();
         const points = options._points || measureSnapPoints();
@@ -2010,6 +2020,7 @@ window.hideFilterOverlay = function() {
 
     function onPointerDown(e) {
         if (isDesktopView()) return;
+        if (SHEET_STATIC) return;   // statisch sheet: geen verticale sleep
         // Alleen primaire knop/touch; rechtermuis etc. negeren
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         // Niet starten vanaf de knoppen in de header
@@ -2271,6 +2282,7 @@ window.hideFilterOverlay = function() {
         rememberState: rememberState,
         restoreState: restoreState,
         isOpen: isOpen,
+        isStatic: function () { return SHEET_STATIC; },
         getState: function () { return state; }
     };
 })();
@@ -3069,7 +3081,10 @@ window.onpopstate = (e) => {
     // gebruiker bij het sluiten van het sheet nooit onbedoeld de app uit.
     // Niet helemaal dichtklappen: de balk toont het aantal campings en moet
     // zichtbaar blijven, net als na het omlaag vegen.
-    if (!isDesktopView() && window.mobileSheet && window.mobileSheet.isOpen()) {
+    // Bij een statisch sheet kan de gebruiker niets inklappen: deze tak
+    // overslaan zodat de back-druk naar de exit-bevestiging/historie gaat.
+    if (!isDesktopView() && window.mobileSheet && window.mobileSheet.isOpen() &&
+        !(window.mobileSheet.isStatic && window.mobileSheet.isStatic())) {
         const v = e.state && e.state.view;
         // Naast de doel-state telt ook een paneel dat nú openstaat: het sheet
         // heeft geen verborgen stand meer (isOpen is op mobiel altijd waar),

@@ -1090,6 +1090,13 @@
         transition: none;
     }
 
+    /* Statische modus (SHEET_STATIC in app.js): geen verticale sleep-
+       suggestie meer; de handgreep verdwijnt en de halve stand wordt
+       door de fit-meting automatisch 15px lager. */
+    #mobile-sheet.is-static .mobile-sheet-handle {
+        display: none;
+    }
+
     #mobile-sheet.is-peek { transform: translateY(calc(100% - var(--sheet-peek))); }
     #mobile-sheet.is-half { transform: translateY(calc(100% - var(--sheet-half))); }
     #mobile-sheet.is-vol  { transform: translateY(0); }
