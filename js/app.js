@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.90"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.92"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1382,6 +1382,9 @@ window.hideFilterOverlay = function() {
     // is met SHEET_STATIC = false weer volledig te activeren.
     const SHEET_STATIC = true;
 
+    const IS_IOS = (/iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
     const SNAP_ORDER = ['peek', 'half', 'vol'];
     // Geen backdrop bij 'half': die lag over de hele kaart en maakte die
     // donker zodra het sheet omhoog kwam. Alleen bij de volledig openstaande
@@ -1463,6 +1466,11 @@ window.hideFilterOverlay = function() {
         'pointer-events:none;padding-top:var(--header-height)';
     document.documentElement.appendChild(peekProbe);
 
+    const safeAreaProbe = document.createElement('div');
+    safeAreaProbe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;' +
+        'pointer-events:none;padding-bottom:env(safe-area-inset-bottom, 0px)';
+    document.documentElement.appendChild(safeAreaProbe);
+
     let navBarPx = 0;
 
     function measureNavBar() {
@@ -1539,8 +1547,16 @@ window.hideFilterOverlay = function() {
         const cardH = card.getBoundingClientRect().height;
         if (!cardH) return null;
         // +12 onder de tegel: bewust meer dan de padding boven de tegel,
-        // omdat de Android-navigatiebalk het onderste deel afdekt.
-        return Math.round(content.offsetTop + padTop + cardH + 12);
+        // omdat de Android-navigatiebalk het onderste deel afdekt. Op iOS
+        // komt daar de safe-area-inzet onderaan bij (34px op een iPhone met
+        // notch): zonder die ruimte vallen de onderste hoeken van de tegel
+        // in de afgeronde schermhoeken, want iOS kent geen navigatiebalk
+        // die het sheet automatisch van de schermrand afhoudt. Android
+        // houdt het bij de 12, want env(safe-area-inset-bottom) leest daar
+        // 36px terwijl de navigatiebalk 48px afdekt (zie syncPeekHeight).
+        const iosInset = IS_IOS ?
+            (parseFloat(getComputedStyle(safeAreaProbe).paddingBottom) || 0) : 0;
+        return Math.round(content.offsetTop + padTop + cardH + 12 + iosInset);
     }
 
     // --- Settle via de Web Animations API (compositor-gedreven) ---
