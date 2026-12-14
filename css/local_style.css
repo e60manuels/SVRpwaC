@@ -1064,7 +1064,7 @@
 /* ============================================================
    MOBIEL BOTTOM SHEET (SVRpwaC)
    Kaart blijft zichtbaar; de lijst zit in een sheet met drie
-   snap-punten: peek / half / vol (+ volledig ingeklapt).
+   snap-punten: peek / half / vol.
    Alleen actief op !isDesktopView(), dus:
    @media (max-width: 1023px), (orientation: portrait)
    ============================================================ */
@@ -1135,16 +1135,12 @@
     #mobile-sheet.is-peek { transform: translateY(calc(100% - var(--sheet-peek))); }
     #mobile-sheet.is-half { transform: translateY(calc(100% - var(--sheet-half))); }
     #mobile-sheet.is-vol  { transform: translateY(0); }
-    #mobile-sheet.is-collapsed {
-        transform: translateY(100%);
-        pointer-events: none;
-    }
 
     /* Eenmalige intro-animatie is bewust verwijderd: bij een balk van 56px
    is een zwaai nogal misplaatst. Het sheet nodigt nu alleen uit om omhoog
    te vegen, net als bij Komoot. */
 
-    #mobile-sheet:not(.is-collapsed) { visibility: visible; }
+    #mobile-sheet { visibility: visible; }
 
     .mobile-sheet-handle {
         width: 44px;
@@ -1348,8 +1344,8 @@
 
     /* Actieknoppen (menu, huidige positie, scroll-naar-boven, filters):
        dynamisch boven het sheet in peek/half, met dezelfde beweging als het
-       sheet zelf. In vol (en ingeklapt) staat de stack onderaan het scherm,
-       over de kaart resp. de lijst heen. */
+       sheet zelf. In vol staat de stack onderaan het scherm,
+       over de lijst heen. */
     .map-actions-stack {
         z-index: 2000;
         bottom: calc(var(--sheet-peek) + 12px);
@@ -1358,8 +1354,7 @@
     body.sheet-half .map-actions-stack {
         bottom: calc(var(--sheet-half) + 12px);
     }
-    body.sheet-vol .map-actions-stack,
-    body.sheet-collapsed .map-actions-stack {
+    body.sheet-vol .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));
     }
 }
