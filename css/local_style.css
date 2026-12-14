@@ -1111,7 +1111,7 @@
         width: 44px;
         height: 5px;
         border-radius: 3px;
-        background: #cfcfcf;
+        background: rgba(0, 91, 153, 0.35);
         margin: 8px auto 2px;
         flex: none;
     }
@@ -1150,12 +1150,18 @@
         padding: 4px 6px 10px 14px;
         flex: none;
         cursor: grab;
+        /* Zelfde geel als de hero-header, zodat sheet en header één
+           kleurenschema delen; de witte tegel eronder blijft de
+           'zoekpil'-kleur. */
+        background: var(--svr-yellow);
     }
 
     .sheet-title {
         font-family: 'Befalow', sans-serif;
         font-size: 18px;
-        color: var(--svr-blue);
+        /* Donkerder blauw dan --svr-blue: dat leest op het gele vlak te
+           licht (ca. 3:1); #005B99 haalt op geel ruim 4,5:1. */
+        color: #005B99;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1166,11 +1172,11 @@
         min-height: 0;
         overflow: hidden;
         border-top: 1px solid #eee;
-        /* Zelfde grijs als #sheet-list hieronder. Safari lost de
+        /* Zelfde warme grijs als #sheet-list hieronder. Safari lost de
            percentagehoogte van de lijst in dit flex-item niet altijd op,
            waardoor de lijst op iOS tot de tegel kromp en het wit van het
            sheet onder de tegel zichtbaar werd in plaats van dit grijs. */
-        background: #f5f5f5;
+        background: #F7F2E7;
         display: flex;
         flex-direction: column;
     }
@@ -1189,7 +1195,9 @@
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
         padding: 6px 12px calc(20px + var(--safe-area-inset-bottom));
-        background: #f5f5f5;
+        /* Warm grijs i.p.v. het koele #f5f5f5: hoort bij het gele
+           schema van hero-header en sheetband hierboven. */
+        background: #F7F2E7;
         /* JS zet dit per stand: 'pan-y' bij 'vol' zodat de lijst kan
            scrollen, 'none' bij peek/half. Onze touchmove bepaalt wanneer
            het sheet het scrollen overneemt. */
@@ -1229,6 +1237,14 @@
         padding-bottom: 7px;
     }
 
+    /* Witte tegel op het warme grijs, één familie met de witte zoekpil in
+       de gele hero-header: iets rondere hoeken en een zachtere schaduw dan
+       de globale .camping-card (8px / 0 1px 3px). */
+    #sheet-list .camping-card {
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
     body.sheet-half #sheet-list > div:not(.camping-card) {
         flex: 0 0 100%;
         min-width: 100%;
@@ -1240,12 +1256,15 @@
         .map-actions-stack { transition: none; }
     }
 
-    /* Actieve camping in de lijst (marker-tap op mobiel) */
+    /* Actieve camping in de lijst (marker-tap op mobiel). Tint bewust
+       pale-geel i.p.v. het oude pale-blauw, in het warme schema; de
+       outline blijft --svr-yellow, zodat hij met de driehoeken hieronder
+       één doorlopende vorm blijft. */
     #sheet-list .sheet-item-active {
         outline: 2px solid var(--svr-yellow);
         outline-offset: -2px;
-        border-radius: 8px;
-        background: #eaf6fd;
+        border-radius: 12px;
+        background: #FFF4CC;
     }
 
     /* Halve stand: ingevulde gele driehoeken als deel van de rand van de
