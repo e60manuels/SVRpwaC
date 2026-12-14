@@ -1,5 +1,5 @@
 // Version tracking for cache busting
-const APP_VERSION = "1.7.82";
+const APP_VERSION = "1.7.87";
 
 // ============================================================
 // pwa_install.js

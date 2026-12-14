@@ -38,8 +38,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.82" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.82" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.87" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.87" />
 </head>
 <body>
 
@@ -55,29 +55,29 @@
         <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 80%;">
             <p class="bordered-text" style="font-weight: bold; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Klik ergens om te sluiten</p>
         </div>
-        <div class="help-item" style="top: 40px; left: 15px; flex-direction: column; align-items: flex-start;">
-            <div class="help-arrow arrow-up" style="margin-left: 10px;"></div>
+        <div class="help-item" id="help-item-search" style="flex-direction: column; align-items: flex-start;">
+            <div class="help-arrow arrow-up"></div>
             <div class="help-text">Zoek op plaatsnaam naar campings</div>
         </div>
-        <div class="help-item" style="top: 60px; right: 15px; flex-direction: column; align-items: flex-end;">
-            <div class="help-arrow arrow-up" style="margin-right: 10px; height: 25px; border-bottom: 25px solid white; border-top: 0; margin-top: -21px;"></div>
+        <div class="help-item" id="help-item-info" style="flex-direction: column; align-items: flex-end;">
+            <div class="help-arrow arrow-up"></div>
             <div class="help-text">Info over de icoontjes</div>
         </div>
-        <div class="help-item" style="bottom: 230px; right: 65px;">
+        <div class="help-item" id="help-item-menu">
             <div class="help-text">Bekijk de SVR website</div>
             <div class="help-arrow arrow-right"></div>
         </div>
-        <div class="help-item" style="bottom: 180px; right: 65px;">
+        <div class="help-item" id="help-item-locate">
             <div class="help-text" id="dynamic-help-text">Toon jouw huidige locatie</div>
             <div class="help-arrow arrow-right"></div>
         </div>
-        <div class="help-item" style="bottom: 130px; right: 65px;">
+        <div class="help-item" id="help-item-filter">
             <div class="help-text">Filter op landen en faciliteiten</div>
             <div class="help-arrow arrow-right"></div>
         </div>
-        <div class="help-item" style="bottom: 80px; right: 65px;">
-            <div class="help-text">Wissel tussen Lijst en Kaart weergave</div>
-            <div class="help-arrow arrow-right"></div>
+        <div class="help-item" id="help-item-sheet" style="flex-direction: column; align-items: center;">
+            <div class="help-text">Veeg zijwaarts voor de volgende camping</div>
+            <div class="help-arrow arrow-down"></div>
         </div>
         <div style="position: absolute; bottom: 5px; left: 35px; display: flex; gap: 6px; font-size: 10px; color: rgba(255,255,255,0.8); pointer-events: none;"><span id="pwa-version-display"></span><span>pwaC</span></div>
     </div>
@@ -85,7 +85,7 @@
     <header class="svr-header">
         <div class="svr-top-row">
             <div class="header-logo" style="display:block">
-                <img src="icons/svr_2018.png" alt="SVR Logo" width="282" height="179" style="height:40px;width:48px">
+                <img src="icons/logo-svr-DolVLS-h.svg" alt="SVR Logo" width="49" height="24" style="height:40px;width:auto">
             </div>
             
             <div class="search-container" style="position: relative;">
@@ -166,9 +166,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.82"></script>
-    <script src="js/app.js?v=1.7.82"></script>
-    <script src="js/pwa_install.js?v=1.7.82"></script>
+<script src="js/config.js?v=1.7.87"></script>
+    <script src="js/app.js?v=1.7.87"></script>
+    <script src="js/pwa_install.js?v=1.7.87"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {

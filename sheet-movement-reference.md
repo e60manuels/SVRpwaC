@@ -1,4 +1,4 @@
-﻿# Sheet movement reference (v1.7.82)
+﻿# Sheet movement reference (v1.7.84)
 
 Verbatim excerpts for reference only — this file is not loaded by the app.
 Line numbers refer to the source files at extraction time. Regenerated after WAAPI settle (v1.7.81) and collapsed removal (v1.7.82).
@@ -95,7 +95,9 @@ Line numbers refer to the source files at extraction time. Regenerated after WAA
         const padTop = parseFloat(getComputedStyle(listEl).paddingTop) || 0;
         const cardH = card.getBoundingClientRect().height;
         if (!cardH) return null;
-        return Math.round(content.offsetTop + padTop + cardH + 8);
+        // +12 onder de tegel: bewust meer dan de padding boven de tegel,
+        // omdat de Android-navigatiebalk het onderste deel afdekt.
+        return Math.round(content.offsetTop + padTop + cardH + 12);
     }
 ```
 

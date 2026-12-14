@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.82"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.87"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1400,7 +1400,9 @@ window.hideFilterOverlay = function() {
         const padTop = parseFloat(getComputedStyle(listEl).paddingTop) || 0;
         const cardH = card.getBoundingClientRect().height;
         if (!cardH) return null;
-        return Math.round(content.offsetTop + padTop + cardH + 8);
+        // +12 onder de tegel: bewust meer dan de padding boven de tegel,
+        // omdat de Android-navigatiebalk het onderste deel afdekt.
+        return Math.round(content.offsetTop + padTop + cardH + 12);
     }
 
     // --- Settle via de Web Animations API (compositor-gedreven) ---
@@ -1649,6 +1651,16 @@ window.hideFilterOverlay = function() {
             cancelCarouselHint(false);
         }
         updateListTouchAction();
+        // Help-overlay open tijdens een sheetbeweging? Bubbles opnieuw aan
+        // de knoppen verankeren nu de stack op zijn nieuwe plek staat.
+        const helpOverlay = document.getElementById('help-overlay');
+        if (helpOverlay && helpOverlay.style.display === 'block' && typeof window.positionHelpItems === 'function') {
+            // De stack-bottom-transitie (0,28s) is net gestart; pas daarna
+            // staan de knoppen op hun definitieve plek.
+            setTimeout(function () {
+                if (helpOverlay.style.display === 'block') window.positionHelpItems();
+            }, 340);
+        }
     }
 
     // Het sheet kent geen verborgen stand meer: op mobiel is het altijd
@@ -4615,11 +4627,112 @@ window.toggleMapMenu = function() {
     }, 0);
 };
 
+// Veranker elk help-item aan zijn doelknop op basis van de werkelijke
+// geometrie bij het tonen. Vaste pixelposities in HTML/CSS raakten uit
+// lijn zodra de layout veranderde (dynamische actieknoppenstack, breder
+// logo, andere schermhoogte per toestel).
+function positionHelpItems() {
+    const vw = window.innerWidth;
+    function rectOf(selector) {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return (r.width && r.height) ? r : null;
+    }
+    function place(id, setup) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = 'flex';
+        el.style.transform = '';
+        if (!setup(el)) el.style.display = 'none';
+    }
+    // Zoekveld: bubbel aan de linker schermrand (mobiel), pijl blijft op
+    // het midden van het veld wijzen via een grote linkermarge.
+    place('help-item-search', function (el) {
+        const r = rectOf('#searchInput');
+        if (!r) return false;
+        const bubbleLeft = isDesktopView() ? r.left : 12;
+        el.style.left = Math.max(8, bubbleLeft) + 'px';
+        el.style.right = 'auto';
+        el.style.top = (r.bottom + 10) + 'px';
+        el.style.bottom = 'auto';
+        const arrow = el.querySelector('.help-arrow');
+        if (arrow) arrow.style.marginLeft = Math.max(6, (r.left + r.width / 2) - bubbleLeft - 6) + 'px';
+        return true;
+    });
+    // Info-knop: bubbel rechts uitgelijnd, met dezelfde 22px tussenruimte
+    // tot de zoekbalk-bubbel als tussen de knoppenbubbles onderling; de
+    // pijl is een korte driehoek (24px) in plaats van een lange spits.
+    place('help-item-info', function (el) {
+        const r = rectOf('#infoBtn');
+        if (!r) return false;
+        el.style.right = Math.max(8, vw - r.right) + 'px';
+        el.style.left = 'auto';
+        const arrowH = 24;
+        let textTop = r.bottom + 10 + arrowH + 4;
+        const searchEl = document.getElementById('help-item-search');
+        if (searchEl && searchEl.style.display !== 'none') {
+            textTop = Math.max(textTop, searchEl.getBoundingClientRect().bottom + 22);
+        }
+        el.style.top = (textTop - arrowH - 4) + 'px';
+        el.style.bottom = 'auto';
+        const arrow = el.querySelector('.help-arrow');
+        if (arrow) {
+            arrow.style.marginRight = Math.max(6, r.width / 2 - 6) + 'px';
+            arrow.style.borderBottomWidth = arrowH + 'px';
+        }
+        return true;
+    });
+    // Actieknoppen: bubbel links van de knop, verticaal gecentreerd.
+    function placeRight(id, selectors) {
+        place(id, function (el) {
+            let r = null;
+            for (let i = 0; i < selectors.length && !r; i++) r = rectOf(selectors[i]);
+            if (!r) return false;
+            el.style.right = (vw - r.left + 14) + 'px';
+            el.style.left = 'auto';
+            el.style.top = (r.top + r.height / 2) + 'px';
+            el.style.bottom = 'auto';
+            el.style.transform = 'translateY(-50%)';
+            return true;
+        });
+    }
+    placeRight('help-item-menu', ['#menuBtn']);
+    placeRight('help-item-locate', isListView ? ['#scroll_top_btn', '#locateBtn'] : ['#locateBtn']);
+    placeRight('help-item-filter', ['#filterBtn']);
+    // Sheet-chip: alleen in 'half' (daar veeg je zijwaarts tussen tegels).
+    // Gecentreerd net boven de tegel, pijl naar beneden op de tegel.
+    place('help-item-sheet', function (el) {
+        if (isDesktopView()) return false;
+        if (!window.mobileSheet || window.mobileSheet.getState() !== 'half') return false;
+        const tile = rectOf('#sheet-list .sheet-item-active') || rectOf('#sheet-list .camping-card');
+        if (!tile) return false;
+        const w = el.offsetWidth;
+        const cx = tile.left + tile.width / 2;
+        el.style.left = Math.max(8, Math.min(vw - w - 8, cx - w / 2)) + 'px';
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        el.style.top = (tile.top - 6 - el.offsetHeight) + 'px';
+        const arrow = el.querySelector('.help-arrow');
+        if (arrow) arrow.style.marginLeft = '';
+        return true;
+    });
+}
+
 window.showHelp = function() {
     const dynamicText = document.getElementById('dynamic-help-text');
     if (isListView) { dynamicText.innerText = 'Terug naar boven scrollen'; }
     else { dynamicText.innerText = 'Toon jouw huidige locatie'; }
     document.getElementById('help-overlay').style.display = 'block';
+    positionHelpItems();
+    // De knoppenstack volgt het sheet met een eigen transitie: als het
+    // sheet nog onderweg is, staan de knoppen bij de eerste positionering
+    // op hun oude plek. Na de settle (en een korte vertraging) opnieuw
+    // verankeren zolang de overlay openstaat.
+    setTimeout(function () {
+        const overlay = document.getElementById('help-overlay');
+        if (overlay && overlay.style.display === 'block') positionHelpItems();
+    }, 450);
 
     // Trigger install prompt if PWA is not installed
     if (!window.isAppInstalled() && window.showInstallPromotion) {
