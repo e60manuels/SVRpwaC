@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.96"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.97"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -5026,9 +5026,15 @@ window.checkForAppVersionUpdate = function() {
             if (!data || typeof data.version !== 'string') return;
             if (data.version === window.SVR_PWA_VERSION) return;
 
-            // Eénmalige automatische reload per sessie (geen reload-loop).
-            if (sessionStorage.getItem('svr-update-reloaded') === '1') return;
-            sessionStorage.setItem('svr-update-reloaded', '1');
+            // Reload-loop-begrenzing per doelversie: hooguit één automatische
+            // reload per minuut per versie. Een eerdere poging die op oude
+            // code landde (bv. SW-cache nog niet bij) blokkeert een latere
+            // poging niet voor de rest van de sessie.
+            try {
+                const prev = JSON.parse(sessionStorage.getItem('svr-update-reloaded') || 'null');
+                if (prev && prev.version === data.version && (Date.now() - prev.at) < 60000) return;
+                sessionStorage.setItem('svr-update-reloaded', JSON.stringify({ version: data.version, at: Date.now() }));
+            } catch (e) { /* sessionStorage kan ontbreken; dan gewoon herladen */ }
 
             const toast = document.createElement('div');
             toast.className = 'app-update-toast';
@@ -5039,6 +5045,13 @@ window.checkForAppVersionUpdate = function() {
         })
         .catch(() => { /* Stil negeren: offline of CDN-storing. */ });
 };
+
+// Pagina uit BFCache/recents hervat (Android-PWA): er draait dan nog de oude
+// pagina-instantie, zonder nieuwe fetch en zonder versiepobe. Forceer een
+// verse load, zodat updatecheck en versiepobe normaal lopen.
+window.addEventListener('pageshow', function (e) {
+    if (e.persisted) window.location.reload();
+});
 
 // Geen login meer nodig: de app gebruikt de open API van svr-backend en start direct.
 async function initApp() {

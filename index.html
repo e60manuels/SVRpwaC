@@ -38,8 +38,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.96" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.96" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.97" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.97" />
 </head>
 <body>
 
@@ -166,9 +166,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.96"></script>
-    <script src="js/app.js?v=1.7.96"></script>
-    <script src="js/pwa_install.js?v=1.7.96"></script>
+<script src="js/config.js?v=1.7.97"></script>
+    <script src="js/app.js?v=1.7.97"></script>
+    <script src="js/pwa_install.js?v=1.7.97"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
@@ -183,13 +183,18 @@
                 })
                 .catch(err => console.log('Service Worker registratie mislukt', err));
 
-            // Er draaide al een SW -> zodra een nieuwe versie controle overneemt
-            // (skipWaiting + clients.claim), herlaad direct naar de verse versie.
-            if (navigator.serviceWorker.controller) {
-                navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    window.location.reload();
-                });
-            }
+            // Zodra een nieuwe SW het overneemt (skipWaiting + clients.claim),
+            // herlaad direct naar de verse versie. Altijd registreren (ook
+            // zonder controller bij laden), maar niet herladen bij de
+            // allereerste installatie: hadController onthoudt of er bij het
+            // laden al een SW was.
+            let hadController = !!navigator.serviceWorker.controller;
+            let reloadedOnControllerChange = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadController || reloadedOnControllerChange) return;
+                reloadedOnControllerChange = true;
+                window.location.reload();
+            });
             });
         }
     </script>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.96';
+const CACHE_NAME = 'svr-pwa-c-v1.7.97';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles';
 const ASSETS_TO_CACHE = [
   './',
@@ -101,6 +101,26 @@ self.addEventListener('fetch', (event) => {
             return response || caches.match('./offline.html');
           });
         })
+    );
+    return;
+  }
+
+  // Versioned app-shell assets (?v=<versie>): network-first with cache
+  // fallback. Fresh HTML points at the new ?v= URLs; cache-first with
+  // ignoreSearch would keep serving the previous JS/CSS until the SW
+  // update cycle completes, which made updates land only after several
+  // reloads (or not at all in the same session).
+  const isVersionedAsset = url.origin === location.origin && url.search.includes('v=');
+  if (isVersionedAsset) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then((networkResponse) => {
+          return caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, networkResponse.clone());
+            return networkResponse;
+          });
+        })
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
     return;
   }
