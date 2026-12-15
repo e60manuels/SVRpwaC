@@ -150,11 +150,11 @@ Open daarna `http://localhost:8001`.
 
 - **Lokale map:** `C:\Users\emanu\AndroidStudioProjects\SVRpwaC` (losse clone van `SVRpwa-backend`)
 - **Branch:** `feature/mobile-bottom-sheet`
-- **Git remote:** **geen** — C is volledig lokaal; er wordt niets gepusht naar `SVRpwa-backend`
-- **Productie:** nog niet gepubliceerd. Zodra er een repo `SVRpwaC` met GitHub Pages komt: https://e60manuels.github.io/SVRpwaC/
-- **Deploy:** voorlopig niet; C wordt alleen lokaal getest
+- **Git remote:** `origin` = https://github.com/e60manuels/SVRpwaC.git (sinds v1.7.97); er wordt niets gepusht naar `SVRpwa-backend`
+- **Productie:** gepubliceerd via GitHub Pages (legacy build, branch `feature/mobile-bottom-sheet`, pad `/`, HTTPS enforced): https://e60manuels.github.io/SVRpwaC/ — dit is de permanente URL op Android én iOS; de laptop hoeft er niet voor aan te staan. Een push naar die branch werkt de site bij (versiebump blijft nodig voor de SW-cache). `.nojekyll` in de root laat Jekyll de statische bestanden ongemoeid laten. De lokale `python http.server` + adb-tunnel blijft alleen de snelle testroute op Android.
+- **Deploy:** push naar `feature/mobile-bottom-sheet` (GitHub Pages publiceert automatisch vanaf die branch)
 
-> Let op: B draait op poort 8000, C op 8001. Origins zijn dus gescheiden, maar `localStorage` en CacheStorage delen per origin — daarom hebben C-keys de `svrc_`-prefix en de SW-cache `svr-pwa-c-*`. Zodra C óók op `e60manuels.github.io` draait (naast B) is die prefix net zo nodig, omdat beide dezelfde origin delen.
+> Let op: B draait lokaal op poort 8000, C op 8001. Origins zijn dus lokaal gescheiden, maar `localStorage` en CacheStorage delen per origin — daarom hebben C-keys de `svrc_`-prefix en de SW-cache `svr-pwa-c-*`. Nu C óók op `e60manuels.github.io` draait (naast B) is die prefix net zo nodig, omdat beide dezelfde origin delen.
 
 ---
 
