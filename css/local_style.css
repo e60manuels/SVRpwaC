@@ -1134,7 +1134,7 @@
        handgreep + titel + deze padding moeten binnen 44px passen, anders
        steekt de titel boven het sheet uit over de kaart. */
     #mobile-sheet.is-peek .mobile-sheet-header {
-        padding: 0 14px 5px 14px;
+        padding: 0 14px 2px 14px;
     }
     /* De balk toont geen pijltjes: vegen is hier de manier, net als bij
        Komoot. De titel houdt bewust dezelfde grootte als in de overige
@@ -1145,8 +1145,9 @@
         align-items: center;
         justify-content: flex-start;
         gap: 10px;
-        /* Boven/onder gelijk, zodat de titel in hoogte gecentreerd staat. */
-        padding: 7px 6px 7px 14px;
+        /* Boven/onder gelijk, zodat de titel in hoogte gecentreerd staat.
+           Bandhoogte: 8 + 24 (20px × 1,2) + 8 = 40px. */
+        padding: 8px 6px 8px 14px;
         flex: none;
         cursor: grab;
         /* Zelfde geel als de hero-header, zodat sheet en header één
@@ -1157,8 +1158,8 @@
 
     .sheet-title {
         font-family: 'Befalow', sans-serif;
-        font-size: 18px;
-        line-height: 1;
+        font-size: 20px;
+        line-height: 1.2;
         /* Donkerder blauw dan --svr-blue: dat leest op het gele vlak te
            licht (ca. 3:1); #005B99 haalt op geel ruim 4,5:1. */
         color: #005B99;
@@ -1376,7 +1377,9 @@
     @media (max-width: 380px) {
         .header-logo img { height: 37px; }
         .search-container input { font-size: 14px; }
-        .sheet-title { font-size: 17px; }
+        /* Sheetband blijft 40px hoog: 9 + 21,6 (18px × 1,2) + 9 ≈ 40px. */
+        .mobile-sheet-header { padding: 9px 6px 9px 14px; }
+        .sheet-title { font-size: 18px; }
         .card-body h3 { font-size: 23px; }
     }
 }
