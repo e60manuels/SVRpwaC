@@ -226,8 +226,7 @@
         .action-btn { flex: 1; text-align: center; padding: 8px 0; font-size: 10px; font-weight: 600; text-decoration: none !important; display: flex; align-items: center; justify-content: center; gap: 4px; border-right: 1px solid #eee; }
         .action-btn:last-child { border-right: none; }
         .btn-kaart { color: var(--svr-red) !important; }
-        .btn-bewaar { color: #666 !important; }
-        .btn-bewaar.is-favorite { color: #d11a2a !important; }
+        .btn-bewaar { color: #d11a2a !important; }
         .btn-route { color: var(--svr-green) !important; }
         .btn-info { color: var(--svr-blue) !important; }
 
@@ -1065,11 +1064,9 @@
         height: auto;
         background: #fff;
         /* Zelfde blauwe lijn als de onderrand van de hero-header
-           (.svr-header border-bottom). De border volgt de afgeronde
-           hoeken, dus hij loopt door tot in de hoeken en oogt daar
-           dunner. */
+           (.svr-header border-bottom). Bovenhoeken zijn recht, zodat de
+           lijn strak van rand tot rand loopt. */
         border-top: 3px solid rgb(1, 139, 211);
-        border-radius: 16px 16px 0 0;
         box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.18);
         z-index: var(--sheet-z);
         transform: translateY(calc(100% - var(--sheet-peek)));
@@ -1126,7 +1123,6 @@
         pointer-events: none;
     }
     #mobile-sheet.is-peek {
-        border-radius: 14px 14px 0 0;
         box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
     }
     /* Compactere handgreep in de balk, zodat de titel netjes past. */
@@ -1149,7 +1145,8 @@
         align-items: center;
         justify-content: flex-start;
         gap: 10px;
-        padding: 4px 6px 10px 14px;
+        /* Boven/onder gelijk, zodat de titel in hoogte gecentreerd staat. */
+        padding: 7px 6px 7px 14px;
         flex: none;
         cursor: grab;
         /* Zelfde geel als de hero-header, zodat sheet en header één
@@ -1161,6 +1158,7 @@
     .sheet-title {
         font-family: 'Befalow', sans-serif;
         font-size: 18px;
+        line-height: 1;
         /* Donkerder blauw dan --svr-blue: dat leest op het gele vlak te
            licht (ca. 3:1); #005B99 haalt op geel ruim 4,5:1. */
         color: #005B99;
@@ -1245,6 +1243,12 @@
     #sheet-list .camping-card {
         border-radius: 12px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    /* De actiebalk volgt de ronde onderhoeken van de tegel (zichtbaar bij
+       overflow:visible op de actieve tegel in de halve stand). */
+    #sheet-list .camping-card .camping-actions {
+        border-radius: 0 0 12px 12px;
     }
 
     body.sheet-half #sheet-list > div:not(.camping-card) {
