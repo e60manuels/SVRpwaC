@@ -1362,4 +1362,15 @@
     body.sheet-vol .map-actions-stack {
         bottom: calc(20px + var(--safe-area-inset-bottom));
     }
+
+    /* Smalle schermen (≤380px, bv. Galaxy S24 op 360px): vaste maten ~8%
+       kleiner, zodat de verhoudingen matchen met een 390px-toestel
+       (iPhone 12). Raakt alleen deze letter-/logomaten; de zoekpil blijft
+       40px hoog en alle knoppen behouden hun maat. */
+    @media (max-width: 380px) {
+        .header-logo img { height: 37px; }
+        .search-container input { font-size: 14px; }
+        .sheet-title { font-size: 17px; }
+        .card-body h3 { font-size: 23px; }
+    }
 }
