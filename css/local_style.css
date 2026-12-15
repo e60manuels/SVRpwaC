@@ -1159,14 +1159,9 @@
     .sheet-title {
         font-family: 'Befalow', sans-serif;
         font-size: 18px;
+        /* Donkerder blauw dan --svr-blue: dat leest op het gele vlak te
+           licht (ca. 3:1); #005B99 haalt op geel ruim 4,5:1. */
         color: #005B99;
-        /* Optie B (proef): de titel als witte pil op de gele band, net als
-           de zoekpil in de hero-header. */
-        background: white;
-        border-radius: 20px;
-        padding: 5px 14px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-        min-width: 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
