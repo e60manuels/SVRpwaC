@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.100"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.101"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2673,13 +2673,24 @@ window.toggleSVRFavorite = function(id) {
     const next = isFav ? favs.filter(f => f !== id) : favs.concat(id);
     saveFavoriteIds(next);
 
-    // Het hartje in de detailheader is het enige hartje op de pagina.
+    // Synchroon houden: hartje in de detailheader én BEWAAR-knoppen op tegels.
+    const nextIsFav = !isFav;
     const icon = document.querySelector('#detail-container button[id^="heart_"] i');
     if (icon) {
-        icon.classList.toggle('fa-solid', !isFav);
-        icon.classList.toggle('fa-regular', isFav);
+        icon.classList.toggle('fa-solid', nextIsFav);
+        icon.classList.toggle('fa-regular', !nextIsFav);
     }
-    return !isFav;
+    document.querySelectorAll('[data-favorite-id]').forEach(btn => {
+        if (btn.dataset.favoriteId !== String(id)) return;
+        btn.classList.toggle('is-favorite', nextIsFav);
+        btn.setAttribute('aria-pressed', String(nextIsFav));
+        const tileIcon = btn.querySelector('i');
+        if (tileIcon) {
+            tileIcon.classList.toggle('fa-solid', nextIsFav);
+            tileIcon.classList.toggle('fa-regular', !nextIsFav);
+        }
+    });
+    return nextIsFav;
 };
 
 // Toont de favorietenlijst in een overlay die qua opbouw en stijl identiek is
@@ -4025,7 +4036,9 @@ async function renderDetail(objectId) {
         };
         const overigeCell = (v) => {
             v = String(v || '').trim();
-            if (!v) return `<img src="https://svr.nl/px/ok.jpg" alt="" height="16" width="16">`;
+            // Lege waarde = inbegrepen in het normale tarief. Inline vinkje:
+            // het oude externe plaatje (svr.nl/px/ok.jpg) bestaat niet meer.
+            if (!v) return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2f9e44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px;" role="img" aria-label="Inbegrepen"><path d="M4 12.5l5 5L20 6.5"/></svg>`;
             return escapeHtml(formatPrice(v));
         };
 
@@ -4677,6 +4690,7 @@ function buildCampingCard(obj) {
     const p = obj.properties, g = obj.geometry;
     const lat = g.coordinates[1], lng = g.coordinates[0];
     const safeName = btoa(unescape(encodeURIComponent(p.name)));
+    const isFav = window.isSVRFavorite(obj.id);
     const distDisplay = window.suppressDistance && currentUserLatLng
         ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
         : (obj.distM / 1000).toFixed(1);
@@ -4687,7 +4701,7 @@ function buildCampingCard(obj) {
                 ${window.suppressDistance && !currentUserLatLng ? '' : `<div class="card-distance"><i class="fa-solid fa-map-pin"></i> Afstand: ${distDisplay} km</div>`}
             </div>
             <div class="camping-actions">
-                <a href="#" class="action-btn btn-kaart" onclick="window.focusOnMarker(${lat},${lng}, '${obj.id}', map.getZoom()); return false;"><i class="fa-solid fa-map"></i> KAART</a>
+                <a href="#" class="action-btn btn-bewaar${isFav ? ' is-favorite' : ''}" data-favorite-id="${obj.id}" aria-pressed="${isFav}" title="Bewaar als favoriet" onclick="window.toggleSVRFavorite('${obj.id}'); return false;"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-heart"></i> BEWAAR</a>
                 <a href="#" class="action-btn btn-route" onclick="window.openNavHelper(${lat}, ${lng}, '${safeName}'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a>
                 <a href="#" class="action-btn btn-info" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a>
             </div>

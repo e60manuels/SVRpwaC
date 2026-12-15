@@ -226,6 +226,8 @@
         .action-btn { flex: 1; text-align: center; padding: 8px 0; font-size: 10px; font-weight: 600; text-decoration: none !important; display: flex; align-items: center; justify-content: center; gap: 4px; border-right: 1px solid #eee; }
         .action-btn:last-child { border-right: none; }
         .btn-kaart { color: var(--svr-red) !important; }
+        .btn-bewaar { color: #666 !important; }
+        .btn-bewaar.is-favorite { color: #d11a2a !important; }
         .btn-route { color: var(--svr-green) !important; }
         .btn-info { color: var(--svr-blue) !important; }
 
