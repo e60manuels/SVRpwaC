@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.104"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.105"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -4861,35 +4861,40 @@ function renderResults(objects, cLat, cLng, opts) {
         flushCards();
     }
 
-    // Landfilter-title/bounds hebben de volledige lijst nodig: die wordt
+    // Titel en bounds hebben de volledige gefilterde lijst nodig: die wordt
     // hier apart verzameld (alleen objecten, geen markers/tegels) zodat de
-    // titel en de kaartfit meteen kloppen. De in-stukken-bouw hieronder
-    // vult `shown` zelf verder aan met dezelfde objecten; landTitleShown
-    // telt apart zodat de uiteindelijke titel-setTitle aan het einde van
-    // de bouw niet dubbel telt.
+    // titel meteen klopt. Vóór v1.7.104 werd `shown` synchroon volledig
+    // gevuld en kon relevantCampingLabel(shown) meteen de straal tellen;
+    // sinds de in-stukken-bouw heeft `shown` hier nog maar 1 element, dus
+    // die route raakte altijd `total===1 -> '1 camping'`. Daarom hier een
+    // volledige lijst voor alle titel-varianten.
     const hasCountries = !!(opts && opts.countries && opts.countries.length);
     let landTitleShown = null;
-    if (hasCountries) {
-        landTitleShown = [];
+    let allValidForTitle = null;
+    // Eén keer de gefilterde lijst bouwen (type 3 overslaan) voor titel/bounds.
+    {
+        const tmp = [];
         for (let i = 0; i < objects.length; i++) {
             const o = objects[i];
             if (o && o.geometry && o.properties &&
                 (o.properties.type_camping === undefined ? -1 : o.properties.type_camping) !== 3) {
-                landTitleShown.push(o);
+                tmp.push(o);
             }
         }
+        allValidForTitle = tmp;
+        if (hasCountries) landTitleShown = tmp;
     }
 
     if (window.mobileSheet) {
-        const plainLabel = shownCount === 0 ? 'Geen campings' : 'Alle campings';
+        const plainLabel = allValidForTitle.length === 0 ? 'Geen campings' : 'Alle campings';
         const countryList = (opts && opts.countries) ? opts.countries : [];
         const countryNames = countryList.length <= 1 ? countryList.join('') :
             countryList.slice(0, -1).join(', ') + ' en ' + countryList[countryList.length - 1];
-        const countryLabel = shownCount === 0 ? 'Geen campings' :
-            shownCount + (shownCount === 1 ? ' camping in ' : ' campings in ') + countryNames;
+        const countryLabel = allValidForTitle.length === 0 ? 'Geen campings' :
+            allValidForTitle.length + (allValidForTitle.length === 1 ? ' camping in ' : ' campings in ') + countryNames;
         window.mobileSheet.setTitle(
             countryList.length ? countryLabel :
-            opts && opts.showRelevance ? relevantCampingLabel(shown, cLat, cLng, opts.placeName) : plainLabel
+            opts && opts.showRelevance ? relevantCampingLabel(allValidForTitle, cLat, cLng, opts.placeName) : plainLabel
         );
         if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
             if (!isDesktopView() && typeof window.selectFirstCampingInSheet === 'function') {
