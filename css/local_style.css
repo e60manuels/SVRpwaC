@@ -1115,6 +1115,26 @@
         flex: none;
     }
 
+    /* Halve stand: het kaartje drijft direct op de kaart. De sheet zelf is
+       een transparante laag zonder rand, schaduw, handgreep of titelband;
+       alleen de lijst met het kaartje is interactief. */
+    #mobile-sheet.is-half {
+        background: transparent;
+        border-top: none;
+        box-shadow: none;
+        pointer-events: none;
+    }
+    #mobile-sheet.is-half .mobile-sheet-handle,
+    #mobile-sheet.is-half .mobile-sheet-header {
+        display: none;
+    }
+    #mobile-sheet.is-half .mobile-sheet-content {
+        border-top: none;
+        background: transparent;
+        overflow: visible;
+        pointer-events: none;
+    }
+
     /* In de balkstand blijven handgreep en titel zichtbaar, zodat je meteen
        ziet hoeveel campings er zijn. Alleen de lijst zelf blijft weg: dat
        voorkomt dat de balk al een halve lijst toont. */
@@ -1209,23 +1229,31 @@
        over de tegels een carouselbeweging geeft. In de volle stand blijft de
        gewone verticale lijst staan. */
     body.sheet-half #sheet-list {
+        flex: 0 0 auto;
         display: flex;
         flex-direction: row;
         align-items: flex-start;
+        gap: 10px;
+        padding: 0 12px 12px;
+        background: transparent;
         overflow-x: auto;
         overflow-y: hidden;
         scroll-snap-type: x mandatory;
         scroll-snap-stop: always;
         scroll-padding-inline: 12px;
         touch-action: pan-x;
+        pointer-events: auto;
     }
 
     body.sheet-half #sheet-list .camping-card {
-        flex: 0 0 100%;
-        min-width: 100%;
+        flex: 0 0 calc(100vw - 24px);
+        min-width: calc(100vw - 24px);
         margin: 0;
+        background: #FFF4CC;
         scroll-snap-align: start;
         scroll-snap-stop: always;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20), 0 2px 8px rgba(0, 0, 0, 0.12);
+        pointer-events: auto;
     }
 
     /* Iets compactere tegel in het sheet (i.p.v. de globale .card-body
@@ -1263,29 +1291,18 @@
         .map-actions-stack { transition: none; }
     }
 
-    /* Actieve camping in de lijst (marker-tap op mobiel). Tint bewust
-       pale-geel i.p.v. het oude pale-blauw, in het warme schema; de
-       outline blijft --svr-yellow, zodat hij met de driehoeken hieronder
-       één doorlopende vorm blijft. */
+    /* Actieve camping in de lijst (marker-tap op mobiel): de achtergrond
+       blijft statisch gelijk; alleen de gele outline markeert de selectie. */
     #sheet-list .sheet-item-active {
         outline: 2px solid var(--svr-yellow);
         outline-offset: -2px;
         border-radius: 12px;
-        background: #FFF4CC;
     }
 
-    /* Halve stand: ingevulde gele driehoeken als deel van de rand van de
-       actieve tegel, op de middenhoogte. De driehoek staat volledig buiten
-       de tegel; zijn basis ligt exact op de ingesnoerde randlijn (2px binnen
-       de kaartkant), zodat rand en driehoek één doorlopende gele vorm zijn —
-       geen aparte chevron/sticker, geen rand eromheen. Eerste tegel: alleen
-       rechts; daartussen: beide; laatste: alleen links. Via border-driehoeken:
-       de border-box van de pseudo begint op de randlijn (right/left -10px met
-       12px uitstulping = basis op 2px binnen de kaartkant) en de punt steekt
-       10px buiten de kaart, in de 12px-goot van de lijst. De actieve tegel
-       heeft in deze stand overflow:visible, anders knipt .camping-card
-       (overflow:hidden) de driehoek af; de kaartinhoud blijft binnen de
-       kaart, dus dat is veilig. */
+    /* Halve stand: ingevulde gele driehoeken als deel van de gele rand van
+       de actieve tegel. De driehoek staat volledig buiten de tegel; zijn
+       basis ligt exact op de randlijn, zodat rand en driehoek één vorm zijn.
+       Eerste tegel: alleen rechts; daartussen: beide; laatste: alleen links. */
     body.sheet-half #sheet-list .sheet-item-active {
         position: relative;
         overflow: visible;
@@ -1322,8 +1339,9 @@
         display: block;
     }
 
-    /* Eenmalige veeghint (zie scheduleCarouselHint in js/app.js): de chevron
-       aan de kant van de volgende tegel pulseert mee met de heen-en-weer-beweging. */
+    /* Eenmalige veeghint (zie scheduleCarouselHint in js/app.js): de
+       driehoeken aan de kant van de volgende tegel pulseren mee met de
+       heen-en-weer-beweging. */
     @keyframes svr-caret-pulse-right {
         0%, 50%, 100% { transform: translateY(-50%) translateX(0); }
         25%, 75% { transform: translateY(-50%) translateX(4px); }
