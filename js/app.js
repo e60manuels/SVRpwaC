@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.107"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.108"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -867,7 +867,7 @@ window.hideFilterOverlay = function() {
     // zodat elke optie in de API ook echt matcht en er niets ontbreekt.
     const PRIMARY_COUNTRIES = ['Nederland', 'Frankrijk', 'Duitsland', 'Portugal', 'Tsjechië'];
 
-    const POPULAR_FACILITIES = ['Kindercamping', 'Prive sanitair', 'Viswater op de camping', 'WiFi', 'Wintercamping', 'Zwemwater in omgeving'];
+    const POPULAR_FACILITIES = ['Kindercamping', 'Prive sanitair', 'Viswater op de camping', 'WiFi', 'Camping hele jaar geopend', 'Zwemwater in omgeving'];
 
     const FACILITY_GROUPS = [
         { title: 'Kampeerplaatsen', items: ['6 Ampère', '10 Ampère', '16 Ampère', 'Alleen tent kamperen', 'Tot 20 kampeerplaatsen', '> 20 kampeerplaatsen', '> 40 kampeerplaatsen', 'Seizoensplaatsen', 'Verharde kampeerplaatsen', 'Wateraansluiting op kampeerplts.', 'Waterafvoer op kampeerplts.', 'Trekkersveld tent aanw.'] },
@@ -875,9 +875,9 @@ window.hideFilterOverlay = function() {
         { title: 'Campers', items: ['Alleen camperplaatsen', 'Campers welkom > 7.50m', 'Campers welkom < 7.50m', 'Loosplaats camper', 'Verharde camperplaatsen'] },
         { title: 'Soort camping', items: ['Adults only', 'Autovrije camping', 'Bio / Ecologisch', 'Boerderij', 'Fien en Teun camping', 'Geen boerderij', 'Naturistencamping'] },
         { title: 'Natuur/ Ligging', items: ['Bergen in omgeving', 'Bos in omgeving', 'Vaarwater op de camping', 'Viswater in omgeving', 'Zee in de omgeving', 'Zwemwater op camping'] },
-        { title: 'Faciliteiten', items: ['Broodjesservice', 'Sauna', 'Speelgelegenheid'] },
-        { title: 'Huisdieren', items: ['Huisdieren niet toegestaan', 'Huisdier welkom', 'Huisdieren toegestaan in verhuuracc.'] },
-        { title: 'Voorzieningen', items: ['Dagelijkse voorzieningen in omg.', 'Eetgelegenheid', 'Laadpaal elektr. auto', 'Manege in omgeving', 'Openbaar vervoer', 'Paarden welkom', "Paardenpony's aanwezig", 'Pinnen mogelijk', 'Recreatieruimte', 'Rolstoeltoegankelijk sanitair', 'Terras', 'Voorzieningen mindervaliden', 'Winterstalling'] },
+        { title: 'Faciliteiten', items: ['Broodjesservice', 'Sauna', 'Speelgelegenheid', 'Wasfaciliteiten'] },
+        { title: 'Huisdieren', items: ['Huisdieren niet toegestaan', 'Huisdier welkom', 'Huisdieren toegestaan in verhuuracc.', 'Hondenfaciliteiten op camping'] },
+        { title: 'Voorzieningen', items: ['Dagelijkse voorzieningen in omg.', 'Eetgelegenheid', 'Laadpaal elektr. auto', 'Manege in omgeving', 'Openbaar vervoer', 'Paarden welkom', "Paardenpony's aanwezig", 'Pinnen mogelijk', 'Recreatieruimte', 'Rolstoeltoegankelijk sanitair', 'Terras', 'Voorzieningen mindervaliden', 'Winkeltje/verkoop (eigen) producten', 'Winterstalling'] },
         { title: 'Tarieven', items: [] }
     ];
 
@@ -992,6 +992,22 @@ window.hideFilterOverlay = function() {
             const facItem = (f) => makeItem(f.name, { facility: f.raw || f.name });
             const tarcatItem = (o) => makeItem(o.name, { tarcat: o.tarcat, value: o.value });
 
+            const facilityGroups = FACILITY_GROUPS.map(g => ({
+                title: g.title,
+                items: g.title === 'Tarieven'
+                    ? TARIEVEN_OPTIONS.map(tarcatItem)
+                    : g.items.filter(n => facByName[n]).map(n => facItem(facByName[n]))
+            })).filter(g => g.items.length > 0);
+            const listedFacilityNames = new Set(POPULAR_FACILITIES);
+            FACILITY_GROUPS.forEach(g => g.items.forEach(n => listedFacilityNames.add(n)));
+            const unlistedFacilities = facilities.filter(f => !listedFacilityNames.has(f.name));
+            if (unlistedFacilities.length > 0) {
+                facilityGroups.push({
+                    title: 'Overige faciliteiten',
+                    items: unlistedFacilities.map(facItem)
+                });
+            }
+
             const SECTIONS = [
                 {
                     title: 'Zoek op land',
@@ -1005,12 +1021,7 @@ window.hideFilterOverlay = function() {
                     title: 'Populaire faciliteiten',
                     open: true,
                     items: POPULAR_FACILITIES.filter(n => facByName[n]).map(n => facItem(facByName[n])),
-                    subGroups: FACILITY_GROUPS.map(g => ({
-                        title: g.title,
-                        items: g.title === 'Tarieven'
-                            ? TARIEVEN_OPTIONS.map(tarcatItem)
-                            : g.items.filter(n => facByName[n]).map(n => facItem(facByName[n]))
-                    })).filter(g => g.items.length > 0)
+                    subGroups: facilityGroups
                 }
             ].filter(s => s.items.length > 0 || s.subGroups.length > 0);
 
