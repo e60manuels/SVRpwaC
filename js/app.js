@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.103"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.104"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -4686,11 +4686,14 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) 
     setTimeout(() => { window.skipFitBounds = false; }, 4000);
 };
 
-function buildCampingCard(obj) {
+function buildCampingCard(obj, isFavFn) {
     const p = obj.properties, g = obj.geometry;
     const lat = g.coordinates[1], lng = g.coordinates[0];
     const safeName = btoa(unescape(encodeURIComponent(p.name)));
-    const isFav = window.isSVRFavorite(obj.id);
+    // renderResults geeft een gecachede check mee (favorieten één keer
+    // lezen i.p.v. per tegel); zonder die check valt-ie terug op de
+    // gewone (duurdere) isSVRFavorite.
+    const isFav = isFavFn ? isFavFn(obj.id) : window.isSVRFavorite(obj.id);
     const distDisplay = window.suppressDistance && currentUserLatLng
         ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
         : (obj.distM / 1000).toFixed(1);
@@ -4751,6 +4754,8 @@ function relevantCampingLabel(objects, cLat, cLng, placeName) {
 }
 
 function renderResults(objects, cLat, cLng, opts) {
+    // Stopt de in-stukken-bouw van een vorige aanroep (zie onderaan).
+    window.__renderResultsId = (window.__renderResultsId || 0) + 1;
     window.clearSelectedCamping();
     markerCluster.clearLayers(); top10Layer.clearLayers(); $('#resultsList').empty();
     const sheetList = document.getElementById('sheet-list');
@@ -4776,41 +4781,103 @@ function renderResults(objects, cLat, cLng, opts) {
         }
         return;
     }
-    let bounds = L.latLngBounds([cLat, cLng]);
-    objects.forEach((obj, index) => {
-        const p = obj.properties, g = obj.geometry; if (!g) return;
-
-        // Check the type_camping field - we should only include campsites where
-        // type_camping is 0, 1, or 2
-        // type_camping = 3 indicates the campsite does not apply to the current filters
-        const typeCamping = p.type_camping !== undefined ? p.type_camping : -1; // Default to -1 if not found
-
-        if (typeCamping === 3) {
-            // Skip this campsite as it doesn't match the current filters
-            return;
-        }
-
-        shownCount++;
-        shown.push(obj);
-
-        const lat = g.coordinates[1], lng = g.coordinates[0];
-        const marker = buildCampingMarker(obj);
-        if (index < 10) { top10Layer.addLayer(marker); bounds.extend([lat, lng]); } else markerCluster.addLayer(marker);
-
-        const card = buildCampingCard(obj);
-        $('#resultsList').append(card);
-        if (sheetList) {
-            sheetList.insertAdjacentHTML('beforeend', card);
-        }
-    });
-
     // Landfilter zonder plaatszoekopdracht: de resultaten zijn het hele
     // land (de API negeert lat/lng/radius zodra country meekomt), dus de
     // kaart hoort het land te tonen i.p.v. een zoom tussen zoekcentrum en
     // de eerste tien resultaten, en de balk hoort het land te noemen i.p.v.
     // een straalbereik rond een centrum dat er niet toe doet.
-    if (opts && opts.countries && opts.countries.length && shown.length > 0) {
-        bounds = L.latLngBounds(shown.map(o => [o.geometry.coordinates[1], o.geometry.coordinates[0]]));
+    //
+    // De bounds voor de kaartfit worden apart en volledig vooruit berekend
+    // (alleen coördinaten, geen markers): de eerste-put-bounds (zoekcentrum
+    // + de getoonde campings onder rauwe index 0..9) en, bij een landfilter,
+    // de land-bounds over alle getoonde campings. Vóórheen vulde de
+    // synchrone loop `bounds` tijdens het bouwen van markers/tegel; nu de
+    // rest in stukken gebouwd wordt, mag de fit niet meer van een nog
+    // onvolledig bounds-object uitgaan (en mag de latere bouw het
+    // fit-object niet meer verlengen).
+    const bounds = L.latLngBounds([cLat, cLng]);
+    for (let i = 0; i < objects.length && i < 10; i++) {
+        const o = objects[i];
+        if (o && o.geometry && o.properties &&
+            (o.properties.type_camping === undefined ? -1 : o.properties.type_camping) !== 3) {
+            bounds.extend([o.geometry.coordinates[1], o.geometry.coordinates[0]]);
+        }
+    }
+
+    // De eerste tegel die getoond wordt (de eerste die niet door de filters
+    // wordt overgeslagen) wordt meteen gebouwd en geselecteerd, zodat het
+    // sheet op mobiel direct met die tegel kan openen. De rest van de lijst
+    // volgt daarna in stukken (zie onderaan deze functie): de hele
+    // lijst synchroon bouwen blokkeerde de eerste paint van die tegel.
+    let firstShown = -1;
+    for (let i = 0; i < objects.length; i++) {
+        const o = objects[i];
+        if (o && o.geometry && o.properties &&
+            (o.properties.type_camping === undefined ? -1 : o.properties.type_camping) !== 3) {
+            firstShown = i;
+            break;
+        }
+    }
+
+    // Favorieten één keer lezen i.p.v. per tegel (was: een localStorage-parse
+    // + includes per buildCampingCard, ~889× in deze loop).
+    const favIds = (typeof getFavoriteIds === 'function') ? getFavoriteIds() : [];
+    const isFavCached = (id) => favIds.includes(id);
+
+    // Eén camping verwerken: marker + tegel in beide lijsten. `index` is de
+    // positie in `objects` (de top-10-markers gaan naar top10Layer; let wel
+    // op: dat telt een overgeslagen (type 3) camping mee als één van de
+    // eerste tien, zoals voorheen).
+    function addOne(index) {
+        const obj = objects[index];
+        const p = obj.properties, g = obj.geometry; if (!g) return false;
+        const typeCamping = p.type_camping !== undefined ? p.type_camping : -1;
+        if (typeCamping === 3) return false;
+
+        shownCount++;
+        shown.push(obj);
+
+        const marker = buildCampingMarker(obj);
+        if (index < 10) top10Layer.addLayer(marker); else markerCluster.addLayer(marker);
+
+        const card = buildCampingCard(obj, isFavCached);
+        resultsCardHtml += card;
+        if (sheetList) sheetCardHtml += card;
+        return true;
+    }
+
+    // De HTML van de tegels wordt per stuk verzameld en in één keer ingevoegd
+    // (vóórheen deed insertAdjacentHTML per tegel een layout-flush per kaart).
+    let resultsCardHtml = '';
+    let sheetCardHtml = '';
+
+    function flushCards() {
+        if (resultsCardHtml) { $('#resultsList').append(resultsCardHtml); resultsCardHtml = ''; }
+        if (sheetCardHtml && sheetList) { sheetList.insertAdjacentHTML('beforeend', sheetCardHtml); sheetCardHtml = ''; }
+    }
+
+    if (firstShown >= 0) {
+        addOne(firstShown);
+        flushCards();
+    }
+
+    // Landfilter-title/bounds hebben de volledige lijst nodig: die wordt
+    // hier apart verzameld (alleen objecten, geen markers/tegels) zodat de
+    // titel en de kaartfit meteen kloppen. De in-stukken-bouw hieronder
+    // vult `shown` zelf verder aan met dezelfde objecten; landTitleShown
+    // telt apart zodat de uiteindelijke titel-setTitle aan het einde van
+    // de bouw niet dubbel telt.
+    const hasCountries = !!(opts && opts.countries && opts.countries.length);
+    let landTitleShown = null;
+    if (hasCountries) {
+        landTitleShown = [];
+        for (let i = 0; i < objects.length; i++) {
+            const o = objects[i];
+            if (o && o.geometry && o.properties &&
+                (o.properties.type_camping === undefined ? -1 : o.properties.type_camping) !== 3) {
+                landTitleShown.push(o);
+            }
+        }
     }
 
     if (window.mobileSheet) {
@@ -4828,17 +4895,60 @@ function renderResults(objects, cLat, cLng, opts) {
             if (!isDesktopView() && typeof window.selectFirstCampingInSheet === 'function') {
                 window.selectFirstCampingInSheet();
             }
+            // Forceer een reflow zodat de eerste tegel nu zichtbaar is vóór
+            // de in-stukken-bouw hieronder de hoofdthread weer bezighoudt.
+            document.body.getBoundingClientRect();
             window.mobileSheet.open('half');
         }
     }
 
+    const finalBounds = (hasCountries && landTitleShown && landTitleShown.length > 0)
+        ? L.latLngBounds(landTitleShown.map(o => [o.geometry.coordinates[1], o.geometry.coordinates[0]]))
+        : bounds;
+
     // Store bounds for later use
-    window.lastMapBounds = bounds;
-    
+    window.lastMapBounds = finalBounds;
+
     // Alleen fitten als de kaart zichtbaar is en we niet op een marker focussen.
     // Op mobiel blijft de kaart altijd zichtbaar, dus ook bij sheet open.
     if ((!isListView || !isDesktopView()) && !window.skipFitBounds) {
-        map.fitBounds(bounds, { padding: [50, 50] });
+        map.fitBounds(finalBounds, { padding: [50, 50] });
+    }
+
+    // De rest van de lijst in stukken bouwen, zodat het sheet met de eerste
+    // tegel al open en zichtbaar is terwijl de markers/tegels laden. Een
+    // nieuwe render tussendoor (zoeken/filteren) stopt deze bouw via het
+    // renderId; een rotatie naar desktop toe blijft de desktop-lijst gewoon
+    // aanvullen (de tegel-HTML gaat altijd naar #resultsList).
+    if (firstShown >= 0 && objects.length > firstShown + 1) {
+        const renderId = (window.__renderResultsId = (window.__renderResultsId || 0) + 1);
+        let i = firstShown + 1;
+        function renderStep() {
+            if (window.__renderResultsId !== renderId) return;
+            const deadline = (typeof performance !== 'undefined' && performance.now)
+                ? performance.now() + 12 : 0;
+            while (i < objects.length) {
+                addOne(i);
+                i++;
+                if (i < objects.length && performance.now() > deadline) break;
+            }
+            flushCards();
+            if (i < objects.length) {
+                requestAnimationFrame(renderStep);
+            } else if (hasCountries && landTitleShown && window.mobileSheet) {
+                // Landtitel: exacte telling. De bouw zelf heeft `shown`
+                // inmiddels aangevuld; landTitleShown is de volledige
+                // telling van hierboven, shownCount telt mee wat er in
+                // de lijsten staat.
+                const countryList = (opts && opts.countries) ? opts.countries : [];
+                const countryNames = countryList.length <= 1 ? countryList.join('') :
+                    countryList.slice(0, -1).join(', ') + ' en ' + countryList[countryList.length - 1];
+                const n = landTitleShown.length;
+                window.mobileSheet.setTitle(n === 0 ? 'Geen campings' :
+                    n + (n === 1 ? ' camping in ' : ' campings in ') + countryNames);
+            }
+        }
+        requestAnimationFrame(renderStep);
     }
 }
 

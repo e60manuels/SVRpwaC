@@ -12,10 +12,11 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
-## Status (bijgewerkt t/m v1.7.39)
+## Status (bijgewerkt t/m v1.7.104)
 
 **Klaar en op het toestel getest**
 
+- `renderResults` bouwt de eerste getoonde tegel (en de titel + kaartfit) synchroon en de rest van de lijst/markers in stukken via `requestAnimationFrame` (~12 ms-slices, v1.7.104): het sheet opent daardoor met de eerste tegel zichtbaar i.p.v. pas na het bouwen van ~889 tegels + markers. Favorieten worden één keer gelezen (`getFavoriteIds`) i.p.v. per tegel, en de tegel-HTML wordt per stuk gebundeld ingevoegd i.p.v. `insertAdjacentHTML` per tegel. Een nieuwe `renderResults` stopt een lopende in-stukken-bouw via `window.__renderResultsId`. De kaartfit-bounds worden vooraf uit de coördinaten berekend (de latere bouw verlengt ze niet meer). Bij een landfilter is de balk-titel tijdens de bouw voorlopig (`1 camping in …`) en krijgt hij aan het einde van de bouw het exacte aantal. Animatievertraging van het sheet is niet gewijzigd; alleen de eerste paint van de tegel komt eerder.
 - Bottom sheet met drie niveaus, Komoot-achtig: balk (hoogte = header minus navigatiebalk, handgreep + aantal campings), tussenstand (gemeten hoogte van een tegel, één camping), volledige lijst.
 - Vegen regelt beide richtingen; een snelle veeg verplaatst precies één stand.
 - Scrollen werkt in de volle lijst; vegen omlaag vanaf de bovenkant neemt het sheet over.
