@@ -4,3 +4,13 @@ dist/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+sheet-movement-reference.md
+floating-bottom-sheet.md
+tools/fix_*.py
+tools/cdp_*.cjs
+tools/live_check.cjs
+tools/inspect_*.js
+package.json
+package-lock.json
+screenshots/
+svrpwac-inventaris/
