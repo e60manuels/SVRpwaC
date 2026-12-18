@@ -2800,7 +2800,8 @@
         .card-body h3 { font-size: 23px; }
     }
 
-    /* ---- Floating detail sheet v1.7.115 Phase1 pure container (v2 corrections) ---- */
+    /* ---- Floating detail sheet full only (half removed): always top header+8px, bottom 12px+safe ---- */
+    :root { --detail-full-h: 58vh; }
     #mobile-detail-sheet {
         display: flex;
         flex-direction: column;
@@ -2809,7 +2810,7 @@
         right: 12px;
         bottom: calc(12px + var(--safe-area-inset-bottom));
         top: auto;
-        height: var(--detail-half-h, 58vh);
+        height: var(--detail-half-h, var(--detail-full-h, 58vh));
         max-height: calc(100dvh - var(--header-height) - 24px - var(--safe-area-inset-bottom));
         background: #fff;
         border-radius: 12px;
@@ -2960,5 +2961,17 @@
     body.detail-sheet-open .map-actions-stack { pointer-events: none; }
     #sheet-list .camping-card.detail-growing .card-body,
     #sheet-list .camping-card.detail-growing .camping-actions { opacity: 0; transition: opacity .18s ease-out; }
+
+    /* Favorites overlay tiles: same look as active tile on main page (#sheet-list .sheet-item-active):
+       yellow background #FFF4CC and yellow border (var(--svr-yellow)), NO carousel triangles.
+       Reuse existing custom properties, no duplicate magic values. */
+    #favorites-container .camping-card {
+        background: #FFF4CC;
+        outline: 2px solid var(--svr-yellow);
+        outline-offset: -2px;
+        border-radius: 12px;
+    }
+    #favorites-container .camping-card::before,
+    #favorites-container .camping-card::after { display: none !important; content: none !important; }
 }
 

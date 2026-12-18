@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.117"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.119"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2453,22 +2453,20 @@ window.hideFilterOverlay = function() {
     function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
     function getTileCard(id){ var list=qs('sheet-list'); if(!list) return null; return list.querySelector('[data-camping-id="'+id+'"]')||null; }
     function measureRect(el){ if(!el) return null; var r=el.getBoundingClientRect(); if(!r||r.width<1) return null; return {top:r.top,left:r.left,width:r.width,height:r.height}; }
-    var DETAIL_FULL_PROTOTYPE = true;
-    function computeHalf(){
+    function computeFull(){
         var vh=window.innerHeight||800;
-        if(!DETAIL_FULL_PROTOTYPE){
-            var h=Math.round(vh*0.58); var minH=260; var maxH=Math.max(minH, vh-88-48);
-            if(h<minH) h=minH; if(h>maxH) h=maxH;
-            document.documentElement.style.setProperty('--detail-half-h', h+'px'); return h;
-        }
         var hdrH=0, safe=0;
         try{ var hdrEl=document.querySelector('.svr-header'); if(hdrEl) hdrH=hdrEl.getBoundingClientRect().height||0; }catch(e){}
         if(!hdrH) hdrH=60;
         try{ safe=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom'))||0; }catch(e){}
         var full=vh - hdrH - 8 - 12 - safe;
         if(full<260) full=260;
-        document.documentElement.style.setProperty('--detail-half-h', Math.round(full)+'px'); return Math.round(full);
+        document.documentElement.style.setProperty('--detail-half-h', Math.round(full)+'px');
+        try{ document.documentElement.style.setProperty('--detail-full-h', Math.round(full)+'px'); }catch(e){}
+        return Math.round(full);
     }
+    function computeHalf(){ return computeFull(); }
+    function computeDetailSize(){ return computeFull(); }
     function cancelAnim(){ animGen++; if(activeAnim){try{activeAnim.cancel();}catch(e){} activeAnim=null;} }
     function getTileRadius(){ var sample=document.querySelector('#sheet-list .camping-card'); if(sample){ var br=getComputedStyle(sample).borderRadius; if(br&&br!=='0px') return br.split(' ')[0]; } return '12px'; }
     function clipForProgress(finalH,tileH,p,hasTile,radius){
@@ -2619,15 +2617,6 @@ window.hideFilterOverlay = function() {
                 tileCard.style.visibility='hidden';
             }
             try{ renderDetailIntoFloatReal(id); }catch(e){ if(window._svrLog) window._svrLog('render err '+e.message); }
-            try{
-                var latLng=null;
-                if(campingMeta&&campingMeta.geometry&&campingMeta.geometry.coordinates){ latLng={lat:campingMeta.geometry.coordinates[1], lng:campingMeta.geometry.coordinates[0]}; }
-                if(latLng && typeof map!=='undefined' && map && map.panInside){
-                    var halfVar=getComputedStyle(document.documentElement).getPropertyValue('--detail-half-h'); var halfPx=parseFloat(halfVar)||260;
-                    var boundsContains = map.getBounds && map.getBounds().pad(-0.08).contains([latLng.lat, latLng.lng]);
-                    if(!boundsContains) { map.panInside([latLng.lat, latLng.lng], {paddingBottomRight:[0, halfPx+24], animate:true}); }
-                }
-            }catch(e){}
             if(window._svrLog) window._svrLog('opened finished, tile hidden, detail rendered');
         };
 
@@ -2851,10 +2840,10 @@ window.hideFilterOverlay = function() {
             if(scrollEl.scrollTop<=2) onContentPointerDown(ev);
         }, {passive:true});
         document.addEventListener('keydown', function(ev){ if(ev.key==='Escape'&&isOpen) closeFloating({silentHistory:false}); });
-        window.addEventListener('resize', function(){ if(isOpen) computeHalf(); });
+        window.addEventListener('resize', function(){ if(isOpen) computeFull(); });
     }
 
-    window.mobileDetailFloat={open:openFloating, close:function(o){closeFloating(o||{});}, hideImmediate:hideFloatImmediate, isOpen:function(){return isOpen;}, getId:function(){return currentId;}, computeHalf:computeHalf};
+    window.mobileDetailFloat={open:openFloating, close:function(o){closeFloating(o||{});}, hideImmediate:hideFloatImmediate, isOpen:function(){return isOpen;}, getId:function(){return currentId;}, computeHalf:computeFull, computeFull:computeFull, computeDetailSize:computeDetailSize};
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initEvents); else initEvents();
 })();
 
@@ -3210,14 +3199,17 @@ window.openFavoriteDetail = function(id) {
 // Toont een favoriet op de kaart:
 // - Desktop: de favorieten-popup blijft open en de kaart pan/zoomt naar de
 //   camping. De lijst/zoekresultaten worden niet vervangen.
-// - Mobiel: de sheet wordt visueel gesloten, de camping wordt op de kaart
-//   getoond en een map-history-entry komt bovenop de (behouden) favorites-entry,
-//   zodat Android-back terugkeert naar de favorietenlijst i.p.v. de app te verlaten.
+// - Mobiel: overlay dicht, kaart naar camping + gele pin, sheet in
+//   tegel-stand (peek/half) met precies die tegel actief. Werkt ook als de
+//   favoriet niet in de huidige dataset zit (dan /api/objects/{id} fetchen en
+//   toevoegen zodat tegel+pin bestaan). Root cause bug: oude code deed
+//   renderCampingResults->selectFirst (eerste tegel i.p.v. favoriet) en
+//   focusOnMarker zonder mobileSelect, waardoor de sheet terug naar peek
+//   klapte en de pin-selectie verloren ging.
 window.openFavoriteMap = function(lat, lng, id) {
     const isDesktop = isDesktopView();
     if (isDesktop) {
         window.favoriteMapPanned = true;
-        // Herbind de bestaande marker-popup met GPS-afstand (i.p.v. zoekcentrum-afstand)
         if (currentUserLatLng) {
             let favMarker = null;
             markerCluster.eachLayer(m => { if (m.objId === id) favMarker = m; });
@@ -3234,30 +3226,118 @@ window.openFavoriteMap = function(lat, lng, id) {
         window.focusOnMarker(lat, lng, id);
         return;
     }
-    // Mobiel: alleen visueel sluiten (history blijft) zodat back naar favorieten gaat
-    window.hideFavoritesOverlay();
-    setTimeout(() => {
-        const camping = (window.staticCampsites || []).find(c => c.id === id);
-        if (camping) {
-            // Net als op desktop de omgeving van de favoriet tonen (de favoriet
-            // wordt via de marker-popup aangeduid) i.p.v. alleen de ene camping.
-            // suppressDistance (GPS-afstand in popup) + suppressSearchMarker
-            // (geen rode punaise) blijven in de favorieten-context actief.
-            const clat = camping.geometry ? camping.geometry.coordinates[1] : lat;
-            const clng = camping.geometry ? camping.geometry.coordinates[0] : lng;
-            window.suppressDistance = true;
-            window.suppressSearchMarker = true;
-            renderCampingResults(nearestCampingsAround(clat, clng, 10));
-            window.suppressSearchMarker = false;
-            window.suppressDistance = false;
-            setTimeout(() => {
-                window.focusOnMarker(clat, clng, camping.id);
-            }, 300);
-        } else {
-            window.focusOnMarker(lat, lng, id);
+
+    function selectFavAfterRender(favId) {
+        // Wacht 2 frames zodat rAF chunk klaar is en marker in top10Layer zit
+        requestAnimationFrame(function(){
+            requestAnimationFrame(function(){
+                var marker = null;
+                try { markerCluster.eachLayer(function(m){ if(m.objId===favId) marker=m; }); } catch(e){}
+                if (!marker) { try { top10Layer.eachLayer(function(m){ if(m.objId===favId) marker=m; }); } catch(e){} }
+                if (marker) {
+                    var card = document.querySelector('#sheet-list .camping-card[data-camping-id="'+favId+'"]');
+                    if (card && window.mobileSheet) {
+                        try { window.mobileSheet.fitHalfToCard && window.mobileSheet.fitHalfToCard(card); } catch(e){}
+                        window.mobileSheet.open('half');
+                        setTimeout(function(){
+                            try { window.mobileSheet.alignCardToTop && window.mobileSheet.alignCardToTop(card); } catch(e){}
+                        }, 200);
+                    } else if (window.mobileSheet) {
+                        window.mobileSheet.open('half');
+                    }
+                    // Geel pinnen + kaart boven sheet houden
+                    try {
+                        var sc = window.setSelectedCamping || null;
+                        if (typeof sc === 'function') { sc(marker); }
+                        else if (typeof selectCampingOnMobile === 'function') { selectCampingOnMobile(marker, marker.camping||null); }
+                    } catch(e){}
+                    try {
+                        var half = 0;
+                        try { var rv=getComputedStyle(document.documentElement).getPropertyValue('--sheet-half'); half=parseFloat(rv)||176; } catch(_){}
+                        map.panInside(marker.getLatLng(), { paddingBottomRight:[0, half+24], animate:true });
+                    } catch(e){}
+                } else {
+                    if (window.mobileSheet) window.mobileSheet.open('half');
+                }
+            });
+        });
+    }
+
+    function renderAroundCamping(campingObj) {
+        var clat = campingObj.geometry ? campingObj.geometry.coordinates[1] : lat;
+        var clng = campingObj.geometry ? campingObj.geometry.coordinates[0] : lng;
+        var favId = campingObj.id;
+        window.suppressDistance = true;
+        window.suppressSearchMarker = true;
+        try {
+            // Direct renderResults zodat favOverride zeker meekomt (skip de
+            // tussenlaag renderCampingResults die sorts/relevance doet en fav kwijt
+            // kan raken bij 1-match paden). Zet favoriet zelf op eerste plek.
+            var nearby = nearestCampingsAround(clat, clng, 10);
+            var hasFav = nearby.some(function(x){ return x && x.id===favId; });
+            if (!hasFav) nearby.unshift(campingObj);
+            else {
+                // Breng favoriet naar index 0 zodat hij eerste tegel is en marker in top10Layer
+                nearby = [campingObj].concat(nearby.filter(function(x){ return x && x.id!==favId; }));
+            }
+            // Bereken distM en bounds rond fav
+            var objs = nearby.filter(function(o){ return o && o.geometry && o.geometry.coordinates; }).map(function(o){
+                return Object.assign({}, o, { distM: calculateDistance(clat, clng, o.geometry.coordinates[1], o.geometry.coordinates[0]) });
+            });
+            objs.sort(function(a,b){ return a.distM-b.distM; });
+            // Zet favoriet toch weer vooraan ongeacht afstand (0m vs bijv 12m kan door sort wijzigen)
+            var favObj = objs.find(function(x){ return x.id===favId; });
+            if (favObj) { objs = [favObj].concat(objs.filter(function(x){ return x.id!==favId; })); }
+            renderResults(objs, clat, clng, { favSelectId: favId });
+        } catch(e){
+            try { window.focusOnMarker(clat, clng, favId, 16, {mobileSelect:true}); } catch(_){}
         }
-        // Push map-state bovenop de favorites-entry zodat back eerst weer de
-        // favorietenlijst opent (alleen als favorites nog onderaan de stack staat).
+        window.suppressSearchMarker = false;
+        window.suppressDistance = false;
+        selectFavAfterRender(favId);
+    }
+
+    window.hideFavoritesOverlay();
+    setTimeout(function(){
+        var all = window.staticCampsites || [];
+        var found = null;
+        for (var i=0;i<all.length;i++){ if(all[i]&&all[i].id===id){ found=all[i]; break; } }
+        if (found) {
+            renderAroundCamping(found);
+        } else {
+            // Niet in huidige dataset: haal detail op, maak map-object
+            var apiBase = window.API_BASE || 'https://svr-backend.e60-manuels.workers.dev';
+            fetch(apiBase + '/api/objects/' + id).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(function(data){
+                var obj = data && data.object ? data.object : null;
+                if (!obj || !obj.geometry || !obj.geometry.coordinates) throw new Error('no geometry');
+                // Zet in staticCampsites zodat build/lookup werkt
+                try {
+                    var exists = (window.staticCampsites||[]).some(function(x){ return x&&x.id===obj.id; });
+                    if (!exists) { window.staticCampsites = (window.staticCampsites||[]).concat([obj]); }
+                } catch(e){}
+                // Als lat/lng params ontbraken, gebruik fetched coords
+                if (!lat || !lng) {
+                    lat = obj.geometry.coordinates[1];
+                    lng = obj.geometry.coordinates[0];
+                }
+                renderAroundCamping(obj);
+            }).catch(function(){
+                // Fallback: alleen die ene camping op de kaart zetten
+                if (lat && lng) {
+                    var fake = { id:id, geometry:{coordinates:[lng,lat]}, properties:{name:'Favoriet', city:'', type_camping:0}, distM:0 };
+                    try { window.staticCampsites = (window.staticCampsites||[]).concat([fake]); } catch(e){}
+                    window.suppressDistance=true; window.suppressSearchMarker=true;
+                    try {
+                        var fbObjs = [fake].concat(nearestCampingsAround(lat,lng,9)).filter(function(o){ return o && o.geometry && o.geometry.coordinates; }).map(function(o){ return Object.assign({}, o, { distM: calculateDistance(lat,lng,o.geometry.coordinates[1],o.geometry.coordinates[0]) }); });
+                        var favFake = fbObjs.find(function(x){ return x.id===id; });
+                        if (favFake) fbObjs = [favFake].concat(fbObjs.filter(function(x){ return x.id!==id; }));
+                        renderResults(fbObjs, lat, lng, { favSelectId: id });
+                    } catch(e2) { try { window.focusOnMarker(lat,lng,id,16,{mobileSelect:true}); } catch(_){} }
+                    window.suppressSearchMarker=false; window.suppressDistance=false;
+                    selectFavAfterRender(id);
+                }
+            });
+        }
         if (history.state && history.state.view === 'favorites') {
             history.pushState({ view: 'map', fromFavorites: true }, '');
         }
@@ -5155,6 +5235,7 @@ function renderResults(objects, cLat, cLng, opts) {
     markerCluster.clearLayers(); top10Layer.clearLayers(); $('#resultsList').empty();
     const sheetList = document.getElementById('sheet-list');
     if (sheetList) sheetList.innerHTML = '';
+    const favOverrideId = opts && opts.favSelectId ? String(opts.favSelectId) : null;
 
     // Mobiel: het sheet toont dezelfde kaartjes; desktop houdt #list-container.
     const isMobileSheet = !isDesktopView() && !!sheetList;
@@ -5292,8 +5373,18 @@ function renderResults(objects, cLat, cLng, opts) {
             opts && opts.showRelevance ? relevantCampingLabel(allValidForTitle, cLat, cLng, opts.placeName) : plainLabel
         );
         if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
-            if (!isDesktopView() && typeof window.selectFirstCampingInSheet === 'function') {
-                window.selectFirstCampingInSheet();
+            if (!isDesktopView()) {
+                if (favOverrideId) {
+                    // Favoriet-KAART flow: selecteer expliciet de favoriet ipv de eerste tegel.
+                    // renderResults zelf doet hier geen pin; selectFavAfterRender in openFavoriteMap
+                    // regelt geel pinnen + fit + pan na de chunk-bouw.
+                    try {
+                        var favCard = sheetList ? sheetList.querySelector('.camping-card[data-camping-id="'+favOverrideId+'"]') : null;
+                        if (favCard) favCard.classList.add('sheet-item-active');
+                    } catch(e){}
+                } else if (typeof window.selectFirstCampingInSheet === 'function') {
+                    window.selectFirstCampingInSheet();
+                }
             }
             // Forceer een reflow zodat de eerste tegel nu zichtbaar is vóór
             // de in-stukken-bouw hieronder de hoofdthread weer bezighoudt.
