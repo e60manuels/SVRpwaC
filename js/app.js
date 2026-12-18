@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.119"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.120"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2136,20 +2136,81 @@ window.hideFilterOverlay = function() {
     let touchStartX = 0;
     let touchStartScroll = 0;
     let suppressClickUntil = 0;
+    let sheetTouchDir = null;
+    let sheetTouchDy = 0;
+    let sheetTouchDx = 0;
+    let sheetTouchSamples = [];
+    let sheetSwipeUpFired = false;
+
+    function getActiveTileIdForSwipe() {
+        if (!listEl) return null;
+        var active = listEl.querySelector('.sheet-item-active');
+        if (active && active.getAttribute) return active.getAttribute('data-camping-id');
+        var vis = firstVisibleCard();
+        return vis && vis.getAttribute ? vis.getAttribute('data-camping-id') : null;
+    }
+    function openDetailFromSwipe(activeId) {
+        if (!activeId) return false;
+        if (typeof window.showSVRDetailPage !== 'function') return false;
+        if (window.mobileDetailFloat && window.mobileDetailFloat.isOpen && window.mobileDetailFloat.isOpen()) return false;
+        if (document.body.classList.contains('panel-open')) return false;
+        if (isDesktopView()) return false;
+        if (state !== 'half') return false;
+        suppressClickUntil = Date.now() + 700;
+        try { window.showSVRDetailPage(activeId, 'list'); } catch(e) { return false; }
+        return true;
+    }
+    function estimateTouchUpVelocity(samples, upY) {
+        if (!samples || samples.length < 2) return 0;
+        var last = samples[samples.length - 1];
+        var first = last;
+        var windowStart = last[0] - 120;
+        for (var i = 0; i < samples.length; i++) { if (samples[i][0] >= windowStart) { first = samples[i]; break; } }
+        var dt = last[0] - first[0];
+        if (dt < 20) return 0;
+        var dy = (last[1] - first[1]);
+        return dy / dt;
+    }
+
     listEl.addEventListener('touchstart', function (e) {
         cancelCarouselHint(true);
+        sheetTouchDir = null;
+        sheetTouchDy = 0;
+        sheetTouchDx = 0;
+        sheetSwipeUpFired = false;
+        sheetTouchSamples = [];
         if (e.touches.length !== 1) { touchStartY = 0; touchStartX = 0; return; }
         touchStartY = e.touches[0].clientY;
         touchStartX = e.touches[0].clientX;
         touchStartScroll = carouselScrollPos();
+        sheetTouchSamples.push([performance.now(), e.touches[0].clientY]);
     }, { passive: true });
 
     // Blokkeer het native scrollen alleen wanneer het sheet zelf moet
     // reageren: lijst bovenaan én beweging naar beneden. In alle andere
     // gevallen laten wij de browser gewoon scrollen.
+    // In half state touchAction pan-x laat horizontale swipe native lopen;
+    // vertical swipe up wordt hier gelocked voor detail-open.
     listEl.addEventListener('touchmove', function (e) {
         if (e.touches.length !== 1 || touchStartY === 0) return;
-        const dy = e.touches[0].clientY - touchStartY;
+        var curY = e.touches[0].clientY;
+        var curX = e.touches[0].clientX;
+        var dy = curY - touchStartY;
+        var dx = curX - touchStartX;
+        sheetTouchDy = dy;
+        sheetTouchDx = dx;
+        sheetTouchSamples.push([performance.now(), curY]);
+        while (sheetTouchSamples.length && performance.now() - sheetTouchSamples[0][0] > 250) sheetTouchSamples.shift();
+        if (!sheetTouchDir) {
+            var absDx = Math.abs(dx), absDy = Math.abs(dy);
+            if (absDx < 10 && absDy < 10) return;
+            if (absDy > absDx * 1.2) sheetTouchDir = 'v';
+            else if (absDx > absDy * 1.2) sheetTouchDir = 'h';
+            else sheetTouchDir = null;
+        }
+        if (state === 'half' && sheetTouchDir === 'v' && dy < -12) {
+            if (e.cancelable) e.preventDefault();
+        }
         if (state === 'vol' && listEl.scrollTop <= 0 && dy > 0) {
             if (e.cancelable) e.preventDefault();
         }
@@ -2157,12 +2218,39 @@ window.hideFilterOverlay = function() {
 
     listEl.addEventListener('touchend', function (e) {
         if (!touchStartX || !e.changedTouches || !e.changedTouches.length) return;
-        const dx = e.changedTouches[0].clientX - touchStartX;
+        var endX = e.changedTouches[0].clientX;
+        var endY = e.changedTouches[0].clientY;
+        var dx = endX - touchStartX;
+        var dy = endY - touchStartY;
+        var velY = estimateTouchUpVelocity(sheetTouchSamples, endY);
+
         if (state === 'half' && Math.abs(dx) > 24) markCarouselHintSeen();
+
+        var isHorizontal = sheetTouchDir === 'h' || (Math.abs(dx) > Math.abs(dy) * 1.3 && Math.abs(dx) > 8);
+        var isVerticalUp = sheetTouchDir === 'v' || (sheetTouchDir === null && Math.abs(dy) > Math.abs(dx) * 1.5);
+        isVerticalUp = isVerticalUp && dy < 0;
+
+        if (state === 'half' && isVerticalUp && !isHorizontal) {
+            var travelUp = Math.abs(dy);
+            var fastUp = velY < -0.6 && travelUp > 20;
+            if (travelUp >= 40 || fastUp) {
+                var tid = getActiveTileIdForSwipe();
+                if (tid) {
+                    sheetSwipeUpFired = true;
+                    openDetailFromSwipe(tid);
+                    touchStartY = 0; touchStartX = 0;
+                    sheetTouchDir = null;
+                    return;
+                }
+            }
+        }
+
         if (state === 'half' && Math.abs(dx) > 10) suppressClickUntil = Date.now() + 450;
-        if (state === 'half' && Math.abs(dx) > 40 && Math.abs(carouselScrollPos() - touchStartScroll) < 10) {
+        if (!sheetSwipeUpFired && state === 'half' && Math.abs(dx) > 40 && Math.abs(carouselScrollPos() - touchStartScroll) < 10 && (sheetTouchDir === 'h' || sheetTouchDir === null)) {
             pageCarousel(dx < 0 ? 1 : -1);
         }
+        touchStartY = 0; touchStartX = 0;
+        sheetTouchDir = null;
     }, { passive: true });
 
     listEl.addEventListener('click', function (e) {
@@ -2171,6 +2259,62 @@ window.hideFilterOverlay = function() {
             e.stopPropagation();
         }
     }, true);
+
+    // Handle/header swipe up to detail: same axis lock, works even when SHEET_STATIC=true
+    (function addHeaderHandleSwipe(){
+        var swipeEl = [handle, header];
+        var hsx = 0, hsy = 0, hsDir = null, hsSamples = [], hsActive = false;
+        function onHSTouchStart(ev){
+            if (ev.touches.length !== 1) return;
+            if (isDesktopView()) return;
+            if (state !== 'half') { hsActive = false; return; }
+            if (ev.target.closest && ev.target.closest('.sheet-btn')) return;
+            hsx = ev.touches[0].clientX;
+            hsy = ev.touches[0].clientY;
+            hsDir = null;
+            hsSamples = [[performance.now(), ev.touches[0].clientY]];
+            hsActive = true;
+        }
+        function onHSTouchMove(ev){
+            if (!hsActive || ev.touches.length !== 1) return;
+            var curY = ev.touches[0].clientY, curX = ev.touches[0].clientX;
+            var dy = curY - hsy, dx = curX - hsx;
+            hsSamples.push([performance.now(), curY]);
+            while (hsSamples.length && performance.now() - hsSamples[0][0] > 250) hsSamples.shift();
+            if (!hsDir) {
+                var ax = Math.abs(dx), ay = Math.abs(dy);
+                if (ax < 10 && ay < 10) return;
+                if (ay > ax * 1.2) hsDir = 'v';
+                else if (ax > ay * 1.2) hsDir = 'h';
+            }
+            if (hsDir === 'v' && dy < -10 && state === 'half') {
+                if (ev.cancelable) ev.preventDefault();
+            }
+        }
+        function onHSTouchEnd(ev){
+            if (!hsActive || !ev.changedTouches || !ev.changedTouches.length) { hsActive = false; hsDir = null; return; }
+            var endY = ev.changedTouches[0].clientY, endX = ev.changedTouches[0].clientX;
+            var dy = endY - hsy, dx = endX - hsx;
+            var velY = estimateTouchUpVelocity(hsSamples, endY);
+            var isVUp = (hsDir === 'v' || (hsDir === null && Math.abs(dy) > Math.abs(dx) * 1.5)) && dy < 0;
+            var isH = hsDir === 'h';
+            if (state === 'half' && isVUp && !isH) {
+                var travelUp = Math.abs(dy);
+                var fastUp = velY < -0.6 && travelUp > 20;
+                if (travelUp >= 40 || fastUp) {
+                    var tid = getActiveTileIdForSwipe();
+                    if (tid) openDetailFromSwipe(tid);
+                }
+            }
+            hsActive = false; hsDir = null;
+        }
+        swipeEl.forEach(function(el){
+            if (!el) return;
+            el.addEventListener('touchstart', onHSTouchStart, {passive:true});
+            el.addEventListener('touchmove', onHSTouchMove, {passive:false});
+            el.addEventListener('touchend', onHSTouchEnd, {passive:true});
+        });
+    })();
 
     function onPointerDown(e) {
         if (isDesktopView()) return;
