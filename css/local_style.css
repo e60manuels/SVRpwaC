@@ -1,1393 +1,2796 @@
 @font-face {
+
             font-family: 'Befalow';
+
             src: url('../fonts/befalow.ttf') format('truetype');
+
             font-weight: normal; font-style: normal;
+
         }
+
+
 
         :root {
+
             --svr-yellow: #FDCC01; --svr-blue: #008AD3; --svr-red: #c0392b; --svr-green: #92d050;
+
             --status-bar-height: env(safe-area-inset-top, 0px);
+
             --header-base-height: 60px;
+
             --header-expanded-height: 96px;
+
             /* De header heeft padding-top van de statusbalk, dus die telt
+
                mee in de werkelijke hoogte. Zonder deze optelling staan
+
                kaart, lijst en bottom sheet op een telefoon met een notch
+
                te laag en schuiven ze onder de header. */
+
             --header-height: calc(var(--header-base-height) + var(--status-bar-height));
+
             --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+
         }
 
+
+
         body.has-filters {
+
             --header-height: calc(var(--header-expanded-height) + var(--status-bar-height));
+
         }
+
+
 
         body { margin: 0; padding: 0; font-family: sans-serif; background-color: transparent; overflow: hidden; }
 
+
+
         /* Gele selectiepin (inline SVG in een divIcon): Leaflets standaard
+
            .leaflet-div-icon-achtergrond/-rand uitschakelen. */
+
         .leaflet-div-icon.svr-yellow-pin { background: transparent; border: none; }
 
+
+
         .svr-header {
+
             position: fixed; top: 0; left: 0; width: 100%;
+
             /* Vaste hoogte per stand: 60px basis, 96px met chipsbalk, plus
+
                de statusbalk erboven. Expliciet, want een hoogte uit de inhoud
+
                (min-height) liet een gat onder het zoekveld ontstaan. */
+
             height: var(--header-height);
+
             background-color: var(--svr-yellow); z-index: 1000;
+
             display: flex; flex-direction: column; padding-top: var(--status-bar-height); box-sizing: border-box;
+
             transition: height 0.3s ease;
+
             justify-content: center;
+
             border-bottom: 3px solid rgb(1, 139, 211);
+
         }
+
+
 
         .svr-header.has-filters {
+
             justify-content: flex-start;
+
         }
+
+
 
         .svr-top-row { width: 100%; height: 60px; display: flex; padding: 0 12px; gap: 10px; align-items: center; box-sizing: border-box; flex-shrink: 0; }
+
         
+
         .header-logo { display: block; flex: none; line-height: 0; }
+
         .header-logo img { height: 40px; width: auto; max-width: 90px; display: block; }
 
+
+
         /* The scrollable chips bar container */
+
         .filters-nav-container {
+
             width: 100%;
+
             height: 36px;
+
             position: relative;
+
             display: none; /* Hidden by default */
+
             align-items: center;
+
             overflow: hidden;
+
         }
+
+
 
         body.has-filters .filters-nav-container {
+
             display: flex;
+
         }
 
+
+
         .active-filters-bar {
+
             width: 100%;
+
             height: 100%;
+
             overflow-x: auto;
+
             white-space: nowrap;
+
             padding: 0 12px; /* Fixed: removed bottom padding to allow true centering */
+
             box-sizing: border-box;
+
             display: flex;
+
             align-items: center;
+
             scrollbar-width: none; /* Firefox */
+
             -webkit-overflow-scrolling: touch;
+
             scroll-behavior: smooth;
+
         }
+
+
 
         .active-filters-bar::-webkit-scrollbar { display: none; }
 
+
+
         /* Navigation Arrows */
+
         .filter-nav-arrow {
+
             position: absolute;
+
             top: 50%;
+
             transform: translateY(-50%);            width: 24px;
+
             height: 24px;
+
             background: rgba(255, 255, 255, 0.8);
+
             border: 1px solid rgba(0, 0, 0, 0.1);
+
             border-radius: 50%;
+
             display: flex;
+
             align-items: center;
+
             justify-content: center;
+
             z-index: 10;
+
             cursor: pointer;
+
             color: #666;
+
             font-size: 10px;
+
             box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+
             opacity: 0;
+
             pointer-events: none;
+
             transition: opacity 0.3s ease;
+
         }
+
+
 
         .filter-nav-arrow.visible {
+
             opacity: 1;
+
             pointer-events: auto;
+
         }
+
+
 
         .filter-nav-arrow.left { left: 4px; }
+
         .filter-nav-arrow.right { right: 4px; }
 
+
+
         /* Individual Chip Styling */
+
         .active-filter-chip { 
+
             display: inline-flex; 
+
             align-items: center; 
+
             background: white; 
+
             padding: 0 10px; 
+
             border-radius: 15px; 
+
             margin-right: 8px; 
+
             font-size: 11px; 
+
             font-weight: bold; 
+
             color: var(--svr-blue); 
+
             border: 1px solid rgba(0,0,0,0.1); 
+
             box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+
             height: 26px; 
+
             line-height: 26px; 
+
             box-sizing: border-box; 
+
             flex-shrink: 0;
+
         }
+
+
 
         .active-filter-chip i { 
+
             margin-left: 8px; 
+
             cursor: pointer; 
+
             color: var(--svr-red); 
+
             font-size: 14px; 
+
         }
+
         .search-container { flex: 1; display: flex; background: white; border-radius: 20px; padding: 0 8px; align-items: center; height: 40px; box-sizing: border-box; position: relative; z-index: 10; }
+
         .search-container input { border: none; outline: none; width: 100%; padding: 0 8px; font-size: 15px; background: transparent; }
+
         
+
         .search-reset-btn {
+
             width: 26px;
+
             height: 26px;
+
             min-width: 26px;
+
             border: none;
+
             border-radius: 50%;
+
             background: #eee;
+
             color: #666;
+
             display: flex;
+
             align-items: center;
+
             justify-content: center;
+
             padding: 0;
+
             font-size: 13px;
+
             cursor: pointer;
+
             margin-right: 4px;
+
         }
+
         .search-reset-btn:hover { background: #ddd; color: #333; }
+
         .search-container #infoBtn.map-stack-btn {
+
             width: 32px;
+
             height: 32px;
+
             min-width: 32px;
+
             border-radius: 50%;
+
             display: flex;
+
             align-items: center;
+
             justify-content: center;
+
             padding: 0;
+
             font-size: 14px;
+
             border: 1px solid #ddd;
+
             background: white;
+
             color: var(--svr-blue);
+
             cursor: pointer;
+
             box-shadow: none;
+
         }
+
+
 
         /* --- HELP OVERLAY --- */
+
         #help-overlay {
+
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+
             background: rgba(0,0,0,0.4); z-index: 5000;
+
             display: none; color: white; pointer-events: auto;
+
         }
+
         .help-item { position: absolute; display: flex; align-items: center; }
+
         .help-text { 
+
             background: white; color: black; padding: 6px 12px; border-radius: 8px; 
+
             font-size: 14px; font-weight: bold; box-shadow: 0 2px 10px rgba(0,0,0,0.3); 
+
             white-space: nowrap; 
+
         }
+
         .help-arrow { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+
         .arrow-right { border-left: 8px solid white; margin-left: 6px; }
+
         .arrow-up { border-bottom: 8px solid white; border-left: 6px solid transparent; border-right: 6px solid transparent; margin-bottom: 4px; }
+
         .arrow-down { border-top: 8px solid white; border-left: 6px solid transparent; border-right: 6px solid transparent; margin-top: 4px; }
 
+
+
         /* Verberg scroll-help standaard, toon alleen in lijst-modus */
+
         .help-scroll-item { display: none !important; }
+
         #help-overlay.is-list-view .help-scroll-item { display: flex !important; }
 
+
+
         #map-container, #list-container { position: absolute; top: var(--header-height); left: 0; right: 0; bottom: 0; }
+
         #list-container { background: #eee; overflow-y: auto; display: none; padding: 12px; }
 
+
+
         /* --- ACTION BUTTONS STACK --- */
+
         .map-actions-stack {
+
             position: fixed; 
+
             bottom: calc(60px + var(--safe-area-inset-bottom)); 
+
             right: 12px;
+
             display: flex; flex-direction: column; gap: 6px; z-index: 2000;
+
         }
+
         .map-stack-btn {
+
             width: 44px; height: 44px;
+
             background-color: white; color: black !important;
+
             border-radius: 50%; display: flex; align-items: center; justify-content: center;
+
             box-shadow: 0 2px 8px rgba(0,0,0,0.2); cursor: pointer; border: 1px solid var(--svr-yellow); outline: none;
+
             font-size: 18px; transition: transform 0.2s;
+
         }
+
         .map-stack-btn i { width: 20px; text-align: center; color: black !important; }
 
+
+
         .camping-card { background: white; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; display: flex; flex-direction: column; }
+
         .card-body { padding: 10px 12px; }
+
         .card-body h3 { margin: 0 0 2px 0; font-family: 'Befalow', sans-serif; font-size: 25px; color: var(--svr-blue); font-weight: normal; }
+
         .camping-name-link { cursor: pointer; }
+
         .card-location { font-size: 13px; color: var(--svr-green); font-weight: 500; margin-bottom: 2px; }
+
         .card-distance { font-size: 13px; color: var(--svr-red); font-weight: 500; }
+
         
+
         .camping-actions { display: flex; background: #ffffff; border-top: 1px solid #eee; }
+
         .action-btn { flex: 1; text-align: center; padding: 8px 0; font-size: 10px; font-weight: 600; text-decoration: none !important; display: flex; align-items: center; justify-content: center; gap: 4px; border-right: 1px solid #eee; }
+
         .action-btn:last-child { border-right: none; }
+
         .btn-kaart { color: var(--svr-red) !important; }
+
         .btn-bewaar { color: #d11a2a !important; }
+
         .btn-route { color: var(--svr-green) !important; }
+
         .btn-info { color: var(--svr-blue) !important; }
+
+
 
         #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.6); display: none; justify-content: center; align-items: center; z-index: 2000; }
 
+
+
         .suggestions-list {
+
             position: absolute; top: 45px; left: 12px; right: 12px;
+
             background: white; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+
             max-height: 200px; overflow-y: auto; z-index: 5000; display: none;
+
             overscroll-behavior: contain; touch-action: pan-y;
+
             -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+
             margin: 0; padding: 0; list-style: none;
+
         }
+
         .suggestion-item { padding: 10px 15px; border-bottom: 1px solid #eee; font-size: 14px; cursor: pointer; color: #333; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
         .suggestion-camp-icon {
+
             display: inline-block;
+
             width: 13px; height: 21px;
+
             margin-right: 5px;
+
             background: url('https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png') no-repeat center;
+
             background-size: 13px 21px;
+
             vertical-align: middle;
+
         }
+
+
 
         .search-error::placeholder { color: var(--svr-red) !important; }
+
         .search-error { border: 1px solid var(--svr-red) !important; }
 
+
+
         /* Leaflet Popup Styling - Yellow Border */
+
         .leaflet-popup-content-wrapper {
+
             border: 2px solid #FDCC01 !important;
+
             border-radius: 4px !important;
+
             background: #fff !important;
+
             box-shadow: 0 3px 14px rgba(0,0,0,0.4) !important;
+
         }
+
         .leaflet-popup-content {
+
             margin: 15px !important; /* Terug naar een gezonde standaard marge */
+
             line-height: 1.2 !important;
+
         }
+
         .leaflet-popup-tip-container {
+
             left: 50% !important;
+
             width: 40px !important;
+
             margin-left: 12px !important;
+
         }
+
         .leaflet-popup-tip {
+
             background-color: #FDCC01 !important;
+
             width: 14px !important;
+
             height: 14px !important;
+
             margin-left: -7px !important;
+
             transform: rotate(45deg) !important;
+
         }
+
+
 
         /* --- SCROLL TO TOP BUTTON --- */
+
         .svr-scroll-top {
+
             width: 40px; height: 40px;
+
             background-color: #FDCC01; color: #333; border-radius: 50%;
+
             display: flex; align-items: center; justify-content: center;
+
             box-shadow: 0 2px 8px rgba(0,0,0,0.2); z-index: 2000; cursor: pointer;
+
             transition: opacity 0.3s, visibility 0.3s;
+
             border: none; outline: none;
+
         }
+
         .svr-scroll-top.visible { opacity: 1; visibility: visible; }
 
+
+
         /* --- USER LOCATION STYLES --- */
+
         .user-location-dot {
+
             width: 12px; height: 12px;
+
             background-color: #008AD3;
+
             border: 2px solid white;
+
             border-radius: 50%;
+
             box-shadow: 0 0 5px rgba(0,0,0,0.3);
+
         }
+
         .locate-btn {
+
             position: absolute; bottom: 20px; right: 12px;
+
             width: 44px; height: 44px;
+
             background-color: white; color: #008AD3;
+
             border-radius: 50%; display: flex; align-items: center; justify-content: center;
+
             box-shadow: 0 2px 8px rgba(0,0,0,0.2); z-index: 1000;
+
             pointer-events: auto;
+
             cursor: pointer; border: none; outline: none;
+
         }
+
         /* Scroll-top moet iets hoger staan als de locate-btn er ook is */
+
         .svr-scroll-top { bottom: 75px !important; }
+
+
 
         /* --- DETAIL BOTTOM SHEET --- */
 
+
+
         .detail-overlay {
+
+
 
             position: fixed; top: 0; left: 0; right: 0; bottom: 0;
 
+
+
             background: transparent; /* Changed to transparent, we use backdrop instead */
+
+
 
             z-index: 9995; /* Above backdrop (9990) */
 
+
+
             display: none; /* Hidden by default */
+
+
 
             opacity: 0;
 
+
+
             transition: opacity 0.3s ease;
+
+
 
             overscroll-behavior: none; /* Prevent background scrolling when overlay is open */
 
+
+
             pointer-events: none; /* Allow clicking through empty top area */
+
+
 
         }
 
+
+
         
+
+
 
         /* Swiper Pagination Below Image */
 
+
+
         .svr-detail-swiper {
+
             padding-bottom: 30px !important;
+
             height: 240px !important;
+
             background: #f8f8f8;
+
         }
+
+
 
         .svr-detail-swiper .swiper-pagination {
+
             bottom: 0 !important;
+
         }
+
+
 
         .svr-detail-swiper .swiper-slide img {
+
             max-width: 100% !important;
+
             max-height: 100% !important;
+
             height: 100% !important;
+
             object-fit: contain;
+
         }
 
+
+
         
+
         .detail-overlay.open {
+
             display: block;
+
             opacity: 1;
+
         }
+
+
 
         .detail-sheet-content {
+
             position: absolute; 
+
             top: 88px; /* Start 88px from top for the see-through area */
+
             bottom: 0; left: 0; right: 0;
+
             background: white;
+
             height: calc(100% - 88px);
+
             max-height: calc(100% - 88px);
+
             border-top-left-radius: 12px;
+
             border-top-right-radius: 12px;
+
             overflow: hidden; /* Prevent body scroll, use inner scroll */
+
             transform: translateY(100%); /* Start off-screen */
+
             transition: transform 0.5s cubic-bezier(0.25, 0.1, 0.25, 1);
+
             display: flex; /* For the close button header */
+
             flex-direction: column;
+
             box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+
             pointer-events: auto; /* Re-enable clicks for the actual content */
+
         }
+
         .detail-sheet-content > div:not(.detail-header) {
+
             overflow-y: auto;
+
             flex-grow: 1;
+
             overscroll-behavior: none;
+
             padding-bottom: env(safe-area-inset-bottom, 20px);
+
         }
+
         .detail-overlay.open .detail-sheet-content {
+
             transform: translateY(0%); /* Slide into view */
+
         }
+
         .detail-sheet-content iframe {
+
             flex-grow: 1; /* Make iframe take remaining height */
+
             height: 100%; /* Ensure iframe fills its parent height */
+
         }
+
+
 
         /* Improve scroll performance */
+
         #map-container, #list-container, .detail-sheet-content {
+
             will-change: transform;
+
             transform: translateZ(0); /* Enable hardware acceleration */
+
         }
+
+
 
         /* --- PORTRAIT LOCK OVERLAY --- */
+
         #portrait-lock {
+
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+
             background: #FDCC01; z-index: 99999;
+
             display: none; flex-direction: column; justify-content: center; align-items: center;
+
             text-align: center; color: #333;
+
         }
+
         
+
         @media screen and (orientation: landscape) and (max-width: 900px) {
+
             #portrait-lock { display: flex; }
+
         }
+
+
 
 /* --- INSTALLATION BANNER --- */
+
 .install-banner {
+
   position: fixed;
+
   bottom: 0; /* Changed from top: 0 to bottom: 0 as per typical PWA banners */
+
   left: 0;
+
   right: 0;
+
   background-color: var(--svr-blue); /* Changed to SVR blue */
+
   color: white;
+
   padding: 8px 12px; /* Adjusted padding for a more compact look */
+
   box-shadow: 0 -2px 10px rgba(0,0,0,0.2); /* Shadow on top */
+
   z-index: 9999;
+
   animation: slideUp 0.3s ease-out; /* Changed animation to slideUp */
+
   box-sizing: border-box; /* Include padding in width calculation */
+
 }
+
+
 
 @keyframes slideUp {
+
   from {
+
     transform: translateY(100%);
+
   }
+
   to {
+
     transform: translateY(0);
+
   }
+
 }
+
+
 
 .install-banner-content {
+
   max-width: 1200px;
+
   margin: 0 auto;
+
   display: flex;
+
   align-items: center;
+
   gap: 8px; /* Adjusted gap for better fit */
+
   padding-bottom: env(safe-area-inset-bottom, 0px); /* Account for safe area on mobile */
+
 }
+
+
 
 .install-banner-icon img {
+
   width: 32px; /* Smaller icon */
+
   height: 32px;
+
   border-radius: 6px; /* Slightly smaller border-radius */
+
   flex-shrink: 0; /* Prevent shrinking */
+
 }
+
+
 
 .install-banner-text {
+
   flex-grow: 1;
+
   font-size: 0.9rem; /* Slightly smaller font size */
+
   line-height: 1.2;
+
   margin: 0; /* Remove default paragraph margins */
+
   white-space: nowrap; /* Prevent text wrapping */
+
   overflow: hidden; /* Hide overflow */
+
   text-overflow: ellipsis; /* Add ellipsis for overflowed text */
+
 }
+
+
 
 .install-banner-text p {
+
   margin: 0; /* Ensure no extra margin on paragraph inside text div */
+
   color: white;
+
 }
+
+
 
 .install-button {
+
   background-color: var(--svr-yellow); /* SVR yellow background */
+
   color: #333; /* Dark text */
+
   border: none;
+
   padding: 8px 16px; /* Adjusted padding */
+
   border-radius: 20px; /* Fully rounded like apply button */
+
   font-weight: bold;
+
   font-size: 0.9rem; /* Match filter button font size */
+
   cursor: pointer;
+
   transition: transform 0.2s;
+
   height: 40px; /* Match filter button height */
+
   flex-shrink: 0; /* Prevent shrinking */
+
   min-width: fit-content; /* Ensure button text fits */
+
 }
+
+
 
 .install-button:hover {
+
   transform: scale(1.05);
+
 }
+
+
 
 .install-button:disabled {
+
   background: #cccccc;
+
   color: #666666;
+
   cursor: not-allowed;
+
   transform: none;
+
 }
+
+
 
 .close-button {
+
   background: transparent;
+
   border: none;
+
   color: white;
+
   font-size: 1.2rem; /* Slightly smaller cross */
+
   cursor: pointer;
+
   padding: 4px; /* Adjusted padding */
+
   flex-shrink: 0; /* Prevent shrinking */
+
   line-height: 1; /* Center X vertically */
+
 }
+
+
 
 /* iOS Instructions */
+
 .ios-install-instructions {
+
   position: fixed;
+
   bottom: 0;
+
   left: 0;
+
   right: 0;
+
   background: var(--svr-blue); /* SVR blue background for consistency */
+
   color: white; /* Default text color, overridden for header */
+
   padding: 10px 0; /* Adjusted padding for header row */
+
   box-shadow: 0 -2px 10px rgba(0,0,0,0.2);
+
   z-index: 9998;
+
   text-align: center;
+
   box-sizing: border-box;
+
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); /* Account for safe area */
+
 }
+
+
 
 .ios-install-header-row {
+
   display: flex;
+
   justify-content: space-between; /* Puts SVR icon/text left, close button right */
+
   align-items: center; /* Vertically aligns items in the row */
+
   padding: 0 15px; /* Padding for the row */
+
   box-sizing: border-box;
+
   width: 100%;
+
 }
+
+
 
 .ios-install-left {
+
   display: flex;
+
   align-items: center;
+
   gap: 10px; /* Space between icon and text */
+
   flex-grow: 1; /* Allow left side to take available space */
+
   overflow: hidden; /* Prevent text overflow issues */
+
 }
+
+
 
 .ios-install-icon { /* Keep existing icon styling */
+
   width: 48px;
+
   height: 48px;
+
   margin: 0; /* Reset margin from previous rule if any */
+
   flex-shrink: 0; /* Prevent icon from shrinking */
+
 }
+
+
 
 .ios-install-text {
+
   flex-grow: 1; /* Allow text to take available space */
+
   white-space: nowrap; /* Prevent text wrapping in header */
+
   overflow: hidden;
+
   text-overflow: ellipsis;
+
 }
+
+
 
 .ios-install-text p {
+
   margin: 0; /* Remove default margin from paragraph */
+
   color: var(--svr-yellow); /* Apply yellow color */
+
   font-weight: bold;
+
 }
+
+
 
 .ios-install-right {
+
   flex-shrink: 0; /* Prevent button from shrinking */
+
 }
+
+
 
 .ios-close-button { /* Styling for close button */
+
   background-color: var(--svr-yellow); /* SVR yellow background */
+
   color: #333; /* Dark text */
+
   border: none;
+
   padding: 8px 16px; /* Adjusted padding */
+
   border-radius: 20px; /* Fully rounded */
+
   font-weight: bold;
+
   font-size: 0.9rem; /* Match install button font size */
+
   cursor: pointer;
+
   transition: transform 0.2s;
+
   height: 40px;
+
   flex-shrink: 0;
+
   min-width: fit-content;
+
 }
+
+
 
 /* The rest of the iOS instructions CSS */
+
 .ios-install-detailed-instructions {
+
     padding: 0 15px; /* Adjusted padding for consistency */
+
     margin-bottom: 10px; /* Reduced margin */
+
     text-align: left;
+
     color: white; /* Ensure list items are white */
+
     font-size: 0.95rem; /* Slightly smaller font size */
+
 }
+
 .ios-install-instructions ol {
+
     padding-left: 20px;
+
     margin-bottom: 10px; /* Reduced margin */
+
     text-align: left;
+
     color: white; /* Ensure list items are white */
+
     font-size: 0.95rem; /* Slightly smaller font size */
+
 }
+
 .ios-install-instructions li {
+
     margin-bottom: 5px;
+
 }
+
+
 
 /* --- TYPEWRITER EFFECT --- */
+
 .typewriter {
+
     display: inline-block;
+
     overflow: hidden;
+
     white-space: nowrap;
+
     border-right: 3px solid var(--svr-blue);
+
     animation: typing 2s steps(20, end), blink-caret .75s step-end infinite;
+
     max-width: fit-content;
+
 }
+
+
 
 @keyframes typing {
+
     from { width: 0 }
+
     to { width: 100% }
+
 }
+
+
 
 @keyframes blink-caret {
+
     from, to { border-color: transparent }
+
     50% { border-color: var(--svr-blue); }
+
 }
+
+
 
 /* ========================================
+
    DESKTOP SPLIT-SCREEN LAYOUT (v0.2.38)
-   Kaart links — Lijst/Detail/Filter rechts
+
+   Kaart links ÔÇö Lijst/Detail/Filter rechts
+
    ======================================== */
 
+
+
 @media (min-width: 1024px) and (orientation: landscape) {
+
     /* Kleinere UI-elementen */
+
     .search-container { height: 36px; width: 350px; flex: none; padding: 0 8px; margin-right: 106px; }
+
     .search-container input { font-size: 14px; }
+
     .map-stack-btn { width: 40px; height: 40px; }
+
     .map-stack-btn i { font-size: 16px; }
+
     .card-body h3 { font-size: 22px; }
+
     .card-body .card-location, .card-body .card-distance { font-size: 14px; }
+
     .active-filter-chip { font-size: 10px; height: 24px; margin-right: 0; margin-left: 8px; }
+
     .help-text { font-size: 12px; }
 
+
+
     /* Header layout: logo left, search centered over 40% panel */
+
     .svr-top-row {
+
         justify-content: flex-start;
+
         padding-right: 4px;
+
         position: relative;
+
     }
+
+
 
     /* Show logo on desktop */
+
     .header-logo {
+
         display: block;
+
         flex-shrink: 0;
+
         margin-top: 16px;
+
     }
+
     .header-logo img {
+
         max-width: 100px !important;
+
         width: auto !important;
+
         height: auto !important;
+
         transform: scale(1.2);
+
         transform-origin: left center;
+
     }
+
+
 
     /* Search bar centered over the 40% right panel */
+
     .svr-top-row .search-container {
+
         position: absolute !important;
+
         left: 80% !important;
+
         transform: translateX(-175px) !important;
+
         z-index: 2010 !important;
+
     }
+
+
 
     /* Navigatiepijltjes aanpassen voor desktop */
+
     .filter-nav-arrow.left { left: auto; right: 4px; }
+
     .filter-nav-arrow.right { left: 4px; right: auto; }
 
+
+
     /* Actieve filters bar aanpassen voor desktop */
+
     .active-filters-bar {
+
         justify-content: flex-end;
+
         padding-right: 0 !important;
+
         padding-left: 40px;
+
     }
+
+
 
     /* Spacing between chips */
+
     .active-filters-bar .active-filter-chip {
+
         margin-right: 8px;
+
         margin-left: 0;
+
     }
+
+
 
     /* Smaller zoom control buttons (20x20px) */
+
     .leaflet-control-zoom { 
+
         border: none !important; 
+
     }
+
     .leaflet-control-zoom-in, .leaflet-control-zoom-out {
+
         width: 28px !important;
+
         height: 28px !important;
+
         font-size: 14px !important;
+
         line-height: 28px !important;
+
     }
+
+
 
     /* Suggesties onder het zoekveld, binnen de search-container */
+
     .suggestions-list {
+
         left: 0 !important;
+
         right: 0 !important;
+
         top: 100% !important;
+
         margin-top: 4px;
+
         max-width: none;
+
         width: auto;
+
         z-index: 1001 !important;
+
     }
+
+
 
     /* Header moet hoger zijn dan list-container voor suggesties */
+
     .svr-header {
+
         z-index: 2000 !important;
+
     }
+
+
 
     /* HELP OVERLAY: de items worden bij het tonen runtime verankerd aan hun
+
        doelknoppen (positionHelpItems in app.js); geen vaste posities meer. */
 
+
+
     /* === KAART: altijd links 60% === */
+
     #map-container {
+
         position: absolute;
+
         top: var(--header-height) !important;
+
         left: 0;
+
         width: 60%;
+
         height: calc(100vh - var(--header-height)) !important;
+
         right: auto !important;
+
         transform: none !important;
+
         z-index: 10;
+
         margin: 0 !important;
+
         padding: 0 !important;
+
     }
+
+
 
     /* Zorg dat de kaart zelf de container vult */
+
     #map {
+
         width: 100% !important;
+
         height: 100% !important;
+
     }
+
+
 
     /* === LIJST: altijd rechts 40%, standaard zichtbaar === */
+
     #list-container {
+
         position: absolute;
+
         top: var(--header-height) !important;
+
         right: 0;
+
         left: auto !important;
+
         width: 40%;
+
         height: calc(100vh - var(--header-height)) !important;
+
         background: #f5f5f5;
+
         box-shadow: -2px 0 10px rgba(0,0,0,0.1);
+
         transform: none !important;
+
         max-width: none !important;
+
         display: block !important;
+
         z-index: 1000;
+
         margin: 0 !important;
+
         padding: 0 !important;
+
     }
+
+
 
     /* === RECHTER PANEEL (Detail of Filter) ===
+
        Beide openen rechts, over de lijst heen.
+
        Standaard verborgen; wordt zichtbaar via JS (display:block). */
+
     #detail-container,
+
     #svr-filter-overlay,
+
     #svr-favorites-overlay {
+
         position: absolute !important;
+
         top: var(--header-height) !important;
+
         right: 0 !important;
+
         left: auto !important;
+
         width: 40% !important;
+
         height: calc(100vh - var(--header-height)) !important;
+
         transform: none !important;
+
         border-radius: 0 !important;
+
         box-shadow: -2px 0 10px rgba(0,0,0,0.1) !important;
+
         z-index: 1500 !important;
+
         display: none;
+
         overflow: hidden;
+
         margin: 0 !important;
+
         padding: 0 !important;
+
     }
+
+
 
     /* Filter/favorieten content vult het paneel volledig en is scrollbaar */
+
     #svr-filter-overlay #svr-filter-overlay-content,
+
     #svr-favorites-overlay #svr-favorites-overlay-content {
+
         height: calc(100% - 60px) !important; /* Ruimte voor header/footer */
+
         overflow-y: auto !important;
+
         padding: 15px;
+
         background: #fff;
+
     }
+
+
 
     /* Scrollbar styling voor een betere UX op desktop */
+
     #svr-filter-overlay #svr-filter-overlay-content::-webkit-scrollbar,
+
     #svr-favorites-overlay #svr-favorites-overlay-content::-webkit-scrollbar {
+
         width: 8px;
+
     }
+
     #svr-filter-overlay #svr-filter-overlay-content::-webkit-scrollbar-track,
+
     #svr-favorites-overlay #svr-favorites-overlay-content::-webkit-scrollbar-track {
+
         background: #f1f1f1;
+
     }
+
     #svr-filter-overlay #svr-filter-overlay-content::-webkit-scrollbar-thumb,
+
     #svr-favorites-overlay #svr-favorites-overlay-content::-webkit-scrollbar-thumb {
+
         background: #ccc;
+
         border-radius: 4px;
+
     }
+
     #svr-filter-overlay #svr-filter-overlay-content::-webkit-scrollbar-thumb:hover,
+
     #svr-favorites-overlay #svr-favorites-overlay-content::-webkit-scrollbar-thumb:hover {
+
         background: #aaa;
+
     }
+
+
 
     /* Detail sheet vult het paneel volledig */
+
     #detail-container .detail-sheet-content {
+
         position: absolute;
+
         top: 0;
+
         left: 0;
+
         right: 0;
+
         bottom: 0;
+
         height: 100% !important;
+
         max-height: 100% !important;
+
         border-radius: 0 !important;
+
         box-shadow: none !important;
+
         transform: none !important; /* geen slide-up animatie op desktop */
+
         transition: none !important;
+
     }
+
+
 
     /* Splash verbergen op desktop */
+
     #detail-container .detail-splash {
+
         display: none !important;
+
     }
+
+
 
     /* Filter content vult het paneel volledig */
+
     #svr-filter-overlay .svr-overlay-header,
+
     #svr-filter-overlay #svr-filter-overlay-content,
+
     #svr-filter-overlay .svr-overlay-footer {
+
         /* Bestaande mobile stijlen zijn OK, paneel erft de juiste afmetingen */
+
     }
+
+
 
     /* Backdrop nooit tonen op desktop */
+
     #svr-filter-backdrop {
+
         display: none !important;
+
     }
+
+
 
     /* === ACTIEKNOPPEN: rechtsonder in de rechterhelft === */
+
     .map-actions-stack {
+
         position: fixed;
+
         right: 12px !important;
+
         bottom: calc(20px + var(--safe-area-inset-bottom));
+
         z-index: 2000;
+
         pointer-events: none; /* Allow clicks to pass through container */
+
     }
+
     .map-actions-stack .map-stack-btn {
+
         pointer-events: auto; /* But buttons themselves are clickable */
+
     }
+
+
 
     /* Knoppen verbergen als detail of filter open is */
+
     body.panel-open .map-actions-stack {
+
         display: none !important;
+
     }
+
+
 
 /* Toggle-knop op desktop: verbergen en als scroll-to-top gebruiken */
+
     @media (min-width: 1024px) and (orientation: landscape) {
+
         #toggleView {
+
             display: none;
+
         }
+
         #toggleView.visible {
+
             display: flex;
+
         }
+
     }
 
+
+
     /* Camping-cards: desktop optimalisatie */
+
     .camping-card { max-width: none; margin: 0 0 12px 0; }
+
 }
+
 @media (min-width: 1024px) and (orientation: landscape) {
+
     .search-container { height: 32px; }
+
     .search-container input { font-size: 13px; }
+
     #searchIcon { font-size: 14px; }
+
     .search-reset-btn { width: 24px; height: 24px; min-width: 24px; font-size: 12px; }
+
     .map-stack-btn { width: 36px; height: 36px; }
+
     .map-stack-btn i { font-size: 14px; }
+
     .active-filter-chip { font-size: 9px; height: 22px; padding: 0 8px; }
+
     .active-filter-chip i { font-size: 12px; }
+
     .card-body h3 { font-size: 20px; }
+
 }
+
+
 
 /* Detail-container styles (voorheen inline in renderDetail) */
+
 #detail-container .container, #detail-container .container-fluid {
+
     width: 100% !important; max-width: 100vw !important;
+
     padding: 0 !important; margin: 0 !important;
+
     box-sizing: border-box !important;
+
 }
+
 #detail-container .row {
+
     width: 100% !important; margin: 0 !important; padding: 0 !important;
+
     display: flex !important; flex-direction: column !important;
+
     box-sizing: border-box !important;
+
 }
+
 #detail-container .col-md-8, #detail-container .col-md-4,
+
 #detail-container .col-sm-8, #detail-container .col-sm-4,
+
 #detail-container .col-sm-6, #detail-container .col-sm-12,
+
 #detail-container .col-6, #detail-container .col-12 {
+
     width: 100% !important; max-width: 100% !important;
+
     padding: 10px 15px !important; margin: 0 !important;
+
     box-sizing: border-box !important;
+
     float: none !important;
+
     display: block !important;
+
 }
+
 #detail-container img, #detail-container iframe {
+
     max-width: 100% !important;
+
     height: auto !important;
+
     box-sizing: border-box !important;
+
 }
+
 #detail-container iframe { aspect-ratio: 16 / 9; }
+
 #detail-container .object_pricing {
+
     font-size: 16px !important;
+
     width: 100% !important;
+
     overflow-x: auto !important;
+
 }
+
 #detail-container .object_pricing table {
+
     width: 100% !important;
+
     table-layout: auto !important;
+
     border-collapse: collapse !important;
+
 }
+
 #detail-container .object_pricing td {
+
     width: auto !important;
+
     padding: 8px 5px !important;
+
     border-bottom: 1px solid #eee !important;
+
 }
+
 #detail-container .object_pricing td:not(:first-child) {
+
     width: 65px !important;
+
     text-align: center !important;
+
 }
+
 #detail-container .restorelines {
+
     line-height: 1.6 !important;
+
     font-size: 16px !important;
+
     padding-left: 0 !important;
+
     padding-top: 2px !important;
+
     padding-bottom: 2px !important;
+
     display: block !important;
+
 }
+
 #detail-container .col-sm-12:has(.restorelines),
+
 #detail-container .col-sm-6:has(.restorelines),
+
 #detail-container .col-12:has(.restorelines),
+
 #detail-container .col-6:has(.restorelines) {
+
     padding-left: 0 !important;
+
 }
+
 #detail-container .p-2[style*="background-color:#FDCC01"] {
+
     padding-left: 0 !important;
+
     margin-left: -15px !important;
+
     width: calc(100% + 30px) !important;
+
     box-sizing: border-box !important;
+
 }
+
 #detail-container .p-2[style*="background-color:#FDCC01"] h5 {
+
     margin: 0 !important;
+
     padding-left: 15px !important;
+
     font-family: 'Befalow', sans-serif !important;
+
 }
+
 #detail-container .footer {
+
     background-color: #008AD3 !important;
+
     color: black !important;
+
     padding: 3rem 1.5rem !important;
+
     margin-top: 2rem !important;
+
 }
+
 #detail-container .footer a { color: black !important; text-decoration: underline; }
+
 #detail-container .footer h3 { color: black !important; font-family: 'Befalow', sans-serif; }
+
 #detail-container .pt-5 { padding-top: 1.5rem !important; }
+
 #detail-container .swiper-button-prev, #detail-container .swiper-button-next {
+
     color: white; background: rgba(0,0,0,0.3);
+
     width: 30px; height: 30px; border-radius: 50%;
+
     font-size: 15px; font-weight: bold;
+
 }
+
 #detail-container .swiper-button-prev:after, #detail-container .swiper-button-next:after {
+
     font-size: 15px;
+
 }
+
 #detail-container .card { background-color: #fff; border: 1px solid rgba(0,0,0,.125); border-radius: 12px; }
+
 #detail-container .border-radius { border-radius: 12px !important; }
+
 #detail-container .btn { display: inline-block; padding: .5rem 1rem; border: 1px solid transparent; border-radius: .375rem; cursor: pointer; text-decoration: none; font-size: 1rem; }
+
 #detail-container .btn-light { background-color: #f8f9fa; color: #212529; border-color: #dee2e6; }
+
 #detail-container .btn-svr-blue { background-color: #008AD3; color: #fff; }
+
 #detail-container .shadow-none { box-shadow: none; }
+
 #detail-container .form-control, #detail-container .form-select {
+
     display: block; width: 100%; box-sizing: border-box;
+
     padding: .5rem .75rem; margin: 0 0 .6rem 0;
+
     font-size: 1rem; color: #212529; background-color: #fff;
+
     border: 1px solid #ced4da; border-radius: .375rem;
+
 }
+
 #detail-container textarea.form-control { font-family: inherit; }
+
 #detail-container .input-group { margin-bottom: .6rem; }
+
 #detail-container small { font-size: 13px; }
+
 #detail-container .link-dark { color: black !important; }
+
 #detail-container .float-right { float: right; }
+
 #detail-container .float-left { float: left; }
+
 #detail-container .text-center { text-align: center; }
+
 #detail-container .d-inline-block { display: inline-block; }
+
 #detail-container .d-block { display: block; }
+
 #detail-container .swiper-slide img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
 /* Toast-melding voor de Android back-bevestiging ("nogmaals terug om te verlaten") */
+
 .app-exit-toast {
+
     position: fixed;
+
     left: 50%;
+
     bottom: 100px;
+
     transform: translateX(-50%) translateY(20px);
+
     z-index: 10000;
+
     background: rgba(0, 0, 0, 0.85);
+
     color: #fff;
+
     padding: 12px 22px;
+
     border-radius: 24px;
+
     font-size: 14px;
+
     font-weight: 600;
+
     text-align: center;
+
     white-space: nowrap;
+
     max-width: 90vw;
+
     pointer-events: none;
+
     opacity: 0;
+
     transition: opacity 0.25s ease, transform 0.25s ease;
+
 }
+
 .app-exit-toast.visible {
+
     opacity: 1;
+
     transform: translateX(-50%) translateY(0);
+
 }
+
 .app-update-toast {
+
     position: fixed;
+
     z-index: 9999;
+
     left: 50%;
+
     top: 24px;
+
     transform: translateX(-50%);
+
     max-width: 90vw;
+
     padding: 10px 16px;
+
     background: rgb(1, 139, 211);
+
     color: #fff;
+
     border-radius: 8px;
+
     font-size: 14px;
+
     font-weight: 600;
+
     text-align: center;
+
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
     white-space: nowrap;
+
 }
+
+
 
 /* ============================================================
+
    MOBIEL BOTTOM SHEET (SVRpwaC)
+
    Kaart blijft zichtbaar; de lijst zit in een sheet met drie
+
    snap-punten: peek / half / vol.
+
    Alleen actief op !isDesktopView(), dus:
+
    @media (max-width: 1023px), (orientation: portrait)
+
    ============================================================ */
 
+
+
 :root {
+
     /* Drie niveaus, Komoot-achtig: een compacte balk met handgreep en
-       titel, een tussenstand die precies één camping laat zien, en de
+
+       titel, een tussenstand die precies ├®├®n camping laat zien, en de
+
        volle lijst. --sheet-half is een terugvalwaarde; na een marker-tap
-       zet JS er de gemeten hoogte van precies één kaartje in
+
+       zet JS er de gemeten hoogte van precies ├®├®n kaartje in
+
        (mobileSheet.fitHalfToCard). */
+
     --sheet-peek: 74px;
+
     /* Deze 74px is alleen de terugvalwaarde en de bovengrens: JS rekent de
+
        balk op tot headerhoogte minus navigatiebalk (syncPeekHeight in
+
        js/app.js) en zet --sheet-peek als px-waarde, omdat de sleep-thresholds
+
        de waarde met parseFloat moeten kunnen lezen. */
+
     --sheet-half: 150px;
+
     /* Er is bewust geen --sheet-full: het sheet heeft height:auto en loopt
+
        van top: var(--header-height) tot bottom: 0. Zo volgt het de header
+
        automatisch en kan de hoogte niet uitlopen op een oude waarde. */
+
     --sheet-z: 900;
+
     --sheet-backdrop-z: 850;
+
 }
 
+
+
 /* Desktop: sheet bestaat niet */
+
 #mobile-sheet, #sheet-backdrop {
+
     display: none;
+
 }
+
+
 
 @media (max-width: 1023px), (orientation: portrait) {
 
+
+
     #mobile-sheet {
+
         display: flex;
+
         flex-direction: column;
+
         position: fixed;
+
         left: 0;
+
         right: 0;
+
         /* Het sheet volgt de header via zijn bovenrand in plaats van via een
+
            berekende hoogte. Zo sluit het altijd exact aan, ook wanneer de
+
            header groeit door een filter of een statusbalk: er is geen
+
            aftrekking meer die op een oude waarde kan uitlopen. */
+
         top: var(--header-height);
+
         bottom: 0;
+
         height: auto;
+
         background: #fff;
+
         /* Zelfde blauwe lijn als de onderrand van de hero-header
+
            (.svr-header border-bottom). Bovenhoeken zijn recht, zodat de
+
            lijn strak van rand tot rand loopt. */
+
         border-top: 3px solid rgb(1, 139, 211);
+
         box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.18);
+
         z-index: var(--sheet-z);
+
         transform: translateY(calc(100% - var(--sheet-peek)));
+
         transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), top 0.3s ease;
+
         will-change: transform;
+
         overscroll-behavior: contain;
+
         visibility: hidden;
+
     }
+
+
 
     /* touch-action: none staat NIET op het sheet zelf: die eigenschap
+
        geldt voor alle descendants, waardoor de lijst nooit zou kunnen
+
        scrollen. Alleen de greepzones (handgreep en header) sluiten
+
        native panning uit; de lijst zelf mag scrollen. */
+
     .mobile-sheet-handle,
+
     .mobile-sheet-header {
+
         touch-action: none;
+
     }
+
+
 
     #mobile-sheet.is-dragging {
+
         transition: none;
+
     }
+
+
 
     /* Statische modus (SHEET_STATIC in app.js): geen verticale sleep-
+
        suggestie meer; de handgreep verdwijnt en de halve stand wordt
+
        door de fit-meting automatisch 15px lager. */
+
     #mobile-sheet.is-static .mobile-sheet-handle {
+
         display: none;
+
     }
 
+
+
     #mobile-sheet.is-peek { transform: translateY(calc(100% - var(--sheet-peek))); }
+
     #mobile-sheet.is-half { transform: translateY(calc(100% - var(--sheet-half))); }
+
     #mobile-sheet.is-vol  { transform: translateY(0); }
 
+
+
     /* Eenmalige intro-animatie is bewust verwijderd: bij een balk van 56px
+
    is een zwaai nogal misplaatst. Het sheet nodigt nu alleen uit om omhoog
+
    te vegen, net als bij Komoot. */
+
+
 
     #mobile-sheet { visibility: visible; }
 
+
+
     .mobile-sheet-handle {
+
         width: 44px;
+
         height: 5px;
+
         border-radius: 3px;
+
         background: rgba(0, 91, 153, 0.35);
+
         margin: 8px auto 2px;
+
         flex: none;
+
     }
+
+
 
     /* Halve stand: het kaartje drijft direct op de kaart. De sheet zelf is
+
        een transparante laag zonder rand, schaduw, handgreep of titelband;
+
        alleen de lijst met het kaartje is interactief. */
+
     #mobile-sheet.is-half {
+
         background: transparent;
+
         border-top: none;
+
         box-shadow: none;
+
         pointer-events: none;
+
     }
+
     #mobile-sheet.is-half .mobile-sheet-handle,
+
     #mobile-sheet.is-half .mobile-sheet-header {
+
         display: none;
+
     }
+
     #mobile-sheet.is-half .mobile-sheet-content {
+
         border-top: none;
+
         background: transparent;
+
         overflow: visible;
+
         pointer-events: none;
+
     }
+
+
 
     /* In de balkstand blijven handgreep en titel zichtbaar, zodat je meteen
+
        ziet hoeveel campings er zijn. Alleen de lijst zelf blijft weg: dat
+
        voorkomt dat de balk al een halve lijst toont. */
+
     #mobile-sheet.is-peek .mobile-sheet-content {
+
         opacity: 0;
+
         pointer-events: none;
+
     }
+
     #mobile-sheet.is-peek {
+
         box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
+
     }
+
     /* Compactere handgreep in de balk, zodat de titel netjes past. */
+
     #mobile-sheet.is-peek .mobile-sheet-handle {
+
         margin: 6px auto 3px;
+
     }
+
     /* De balk is met JS precies zo hoog als header minus navigatiebalk (zie
+
        syncPeekHeight in js/app.js). De marge onder de titel is daarom klein:
+
        handgreep + titel + deze padding moeten binnen 44px passen, anders
+
        steekt de titel boven het sheet uit over de kaart. */
+
     #mobile-sheet.is-peek .mobile-sheet-header {
+
         padding: 0 14px 2px 14px;
+
     }
+
     /* De balk toont geen pijltjes: vegen is hier de manier, net als bij
+
        Komoot. De titel houdt bewust dezelfde grootte als in de overige
+
        standen, zodat het aantal campings niet verandert zodra je veegt. */
 
+
+
     .mobile-sheet-header {
+
         display: flex;
+
         align-items: center;
+
         justify-content: flex-start;
+
         gap: 10px;
+
         /* Boven/onder gelijk, zodat de titel in hoogte gecentreerd staat.
-           Bandhoogte: 8 + 24 (20px × 1,2) + 8 = 40px. */
+
+           Bandhoogte: 8 + 24 (20px ├ù 1,2) + 8 = 40px. */
+
         padding: 8px 6px 8px 14px;
+
         flex: none;
+
         cursor: grab;
-        /* Zelfde geel als de hero-header, zodat sheet en header één
+
+        /* Zelfde geel als de hero-header, zodat sheet en header ├®├®n
+
            kleurenschema delen; de witte tegel eronder blijft de
+
            'zoekpil'-kleur. */
+
         background: var(--svr-yellow);
+
     }
+
+
 
     .sheet-title {
+
         font-family: 'Befalow', sans-serif;
+
         font-size: 20px;
+
         line-height: 1.2;
+
         /* Donkerder blauw dan --svr-blue: dat leest op het gele vlak te
+
            licht (ca. 3:1); #005B99 haalt op geel ruim 4,5:1. */
+
         color: #005B99;
+
         white-space: nowrap;
+
         overflow: hidden;
+
         text-overflow: ellipsis;
+
     }
+
+
 
     .mobile-sheet-content {
+
         flex: 1 1 auto;
+
         min-height: 0;
+
         overflow: hidden;
+
         border-top: 1px solid #eee;
+
         /* Zelfde warme grijs als #sheet-list hieronder. Safari lost de
+
            percentagehoogte van de lijst in dit flex-item niet altijd op,
+
            waardoor de lijst op iOS tot de tegel kromp en het wit van het
+
            sheet onder de tegel zichtbaar werd in plaats van dit grijs. */
+
         background: #F7F2E7;
+
         display: flex;
+
         flex-direction: column;
+
     }
+
+
 
     #sheet-list {
+
         /* Vult .mobile-sheet-content via flex i.p.v. height:100%: de
+
            flexmaat is in Safari altijd definitief, een percentage van een
+
            flex-item niet (zie hierboven). */
+
         flex: 1 1 auto;
+
         min-height: 0;
+
         /* Nodig zodat offsetTop van een kaartje t.o.v. de lijst geldt en niet
+
            t.o.v. het sheet: JS gebruikt dat om het geselecteerde kaartje tegen
+
            de header te zetten. */
+
         position: relative;
+
         overflow-y: auto;
+
         overscroll-behavior: contain;
+
         -webkit-overflow-scrolling: touch;
+
         padding: 6px 12px calc(20px + var(--safe-area-inset-bottom));
+
         /* Warm grijs i.p.v. het koele #f5f5f5: hoort bij het gele
+
            schema van hero-header en sheetband hierboven. */
+
         background: #F7F2E7;
+
         /* JS zet dit per stand: 'pan-y' bij 'vol' zodat de lijst kan
+
            scrollen, 'none' bij peek/half. Onze touchmove bepaalt wanneer
+
            het sheet het scrollen overneemt. */
+
         touch-action: none;
+
     }
+
+
 
     /* Halve stand: de lijst is een horizontale scroll-snap-rij, zodat wanen
+
        over de tegels een carouselbeweging geeft. In de volle stand blijft de
+
        gewone verticale lijst staan. */
+
     body.sheet-half #sheet-list {
+
         flex: 0 0 auto;
+
         display: flex;
+
         flex-direction: row;
+
         align-items: flex-start;
+
         gap: 10px;
+
         padding: 0 12px 12px;
+
         background: transparent;
+
         overflow-x: auto;
+
         overflow-y: hidden;
+
         scroll-snap-type: x mandatory;
+
         scroll-snap-stop: always;
+
         scroll-padding-inline: 12px;
+
         touch-action: pan-x;
+
         pointer-events: auto;
+
     }
+
+
 
     body.sheet-half #sheet-list .camping-card {
+
         flex: 0 0 calc(100vw - 24px);
+
         min-width: calc(100vw - 24px);
+
         margin: 0;
+
         background: #FFF4CC;
+
         scroll-snap-align: start;
+
         scroll-snap-stop: always;
+
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20), 0 2px 8px rgba(0, 0, 0, 0.12);
+
         pointer-events: auto;
+
     }
+
+
 
     /* Iets compactere tegel in het sheet (i.p.v. de globale .card-body
+
        10px van o.a. de desktop-lijst): de kaart wordt 6px lager en de
+
        halve stand dus ook. De ruimte onder de tegel (in de JS-fitmasker-
+
        maten) is bewust groter dan boven de tegel, omdat de Android-
+
        navigatiebalk een deel van de onderste plak afdekt. */
+
     #sheet-list .card-body {
+
         padding-top: 7px;
+
         padding-bottom: 7px;
+
     }
 
-    /* Witte tegel op het warme grijs, één familie met de witte zoekpil in
+
+
+    /* Witte tegel op het warme grijs, ├®├®n familie met de witte zoekpil in
+
        de gele hero-header: iets rondere hoeken en een zachtere schaduw dan
+
        de globale .camping-card (8px / 0 1px 3px). */
+
     #sheet-list .camping-card {
+
         border-radius: 12px;
+
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+
     }
+
+
 
     /* De actiebalk volgt de ronde onderhoeken van de tegel (zichtbaar bij
+
        overflow:visible op de actieve tegel in de halve stand). */
+
     #sheet-list .camping-card .camping-actions {
+
         border-radius: 0 0 12px 12px;
+
     }
+
+
 
     body.sheet-half #sheet-list > div:not(.camping-card) {
+
         flex: 0 0 100%;
+
         min-width: 100%;
+
     }
+
+
 
     @media (prefers-reduced-motion: reduce) {
+
         body.sheet-half #sheet-list { scroll-behavior: auto; }
+
         #mobile-sheet { transition: none; }
+
         .map-actions-stack { transition: none; }
+
     }
+
+
 
     /* Actieve camping in de lijst (marker-tap op mobiel): de achtergrond
+
        blijft statisch gelijk; alleen de gele outline markeert de selectie. */
+
     #sheet-list .sheet-item-active {
+
         outline: 2px solid var(--svr-yellow);
+
         outline-offset: -2px;
+
         border-radius: 12px;
+
     }
+
+
 
     /* Halve stand: ingevulde gele driehoeken als deel van de gele rand van
+
        de actieve tegel. De driehoek staat volledig buiten de tegel; zijn
-       basis ligt exact op de randlijn, zodat rand en driehoek één vorm zijn.
+
+       basis ligt exact op de randlijn, zodat rand en driehoek ├®├®n vorm zijn.
+
        Eerste tegel: alleen rechts; daartussen: beide; laatste: alleen links. */
+
     body.sheet-half #sheet-list .sheet-item-active {
+
         position: relative;
+
         overflow: visible;
+
         z-index: 1;
+
     }
+
     body.sheet-half #sheet-list .sheet-item-active::before,
+
     body.sheet-half #sheet-list .sheet-item-active::after {
+
         content: '';
+
         position: absolute;
+
         top: 50%;
+
         width: 0;
+
         height: 0;
+
         pointer-events: none;
+
         z-index: 2;
+
         border-top: 11px solid transparent;
+
         border-bottom: 11px solid transparent;
+
     }
+
     body.sheet-half #sheet-list .sheet-item-active::before {
+
         display: none;
+
         left: -10px;
+
         border-right: 12px solid var(--svr-yellow);
+
         transform: translateY(-50%);
+
     }
+
     body.sheet-half #sheet-list .sheet-item-active::after {
+
         display: none;
+
         right: -10px;
+
         border-left: 12px solid var(--svr-yellow);
+
         transform: translateY(-50%);
+
     }
+
     body.sheet-half #sheet-list .sheet-item-active:not(:first-child)::before {
+
         display: block;
+
     }
+
     body.sheet-half #sheet-list .sheet-item-active:not(:last-child)::after {
+
         display: block;
+
     }
+
+
 
     /* Eenmalige veeghint (zie scheduleCarouselHint in js/app.js): de
+
        driehoeken aan de kant van de volgende tegel pulseren mee met de
+
        heen-en-weer-beweging. */
+
     @keyframes svr-caret-pulse-right {
+
         0%, 50%, 100% { transform: translateY(-50%) translateX(0); }
+
         25%, 75% { transform: translateY(-50%) translateX(4px); }
+
     }
+
     @keyframes svr-caret-pulse-left {
+
         0%, 50%, 100% { transform: translateY(-50%) translateX(0); }
+
         25%, 75% { transform: translateY(-50%) translateX(-4px); }
+
     }
+
     body.sheet-half #sheet-list.carousel-hint .sheet-item-active::after {
+
         animation: svr-caret-pulse-right 1s ease-in-out 2;
+
     }
+
     body.sheet-half #sheet-list.carousel-hint .sheet-item-active::before {
+
         animation: svr-caret-pulse-left 1s ease-in-out 2;
+
     }
+
+
 
     #sheet-backdrop {
+
         display: block;
+
         position: fixed;
+
         inset: 0;
+
         background: rgba(0, 0, 0, 0.28);
+
         z-index: var(--sheet-backdrop-z);
+
         opacity: 0;
+
         visibility: hidden;
+
         transition: opacity 0.28s ease, visibility 0.28s ease;
+
     }
+
     #sheet-backdrop.is-visible {
+
         opacity: 1;
+
         visibility: visible;
+
     }
+
+
 
     /* Actieknoppen (menu, huidige positie, scroll-naar-boven, filters):
+
        dynamisch boven het sheet in peek/half, met dezelfde beweging als het
+
        sheet zelf. In vol staat de stack onderaan het scherm,
+
        over de lijst heen. */
+
     .map-actions-stack {
+
         z-index: 2000;
+
         bottom: calc(var(--sheet-peek) + 12px);
+
         transition: bottom 0.28s cubic-bezier(0.32, 0.72, 0, 1);
-    }
-    body.sheet-half .map-actions-stack {
-        bottom: calc(var(--sheet-half) + 12px);
-    }
-    body.sheet-vol .map-actions-stack {
-        bottom: calc(20px + var(--safe-area-inset-bottom));
+
     }
 
-    /* Smalle schermen (≤380px, bv. Galaxy S24 op 360px): vaste maten ~8%
+    body.sheet-half .map-actions-stack {
+
+        bottom: calc(var(--sheet-half) + 12px);
+
+    }
+
+    body.sheet-vol .map-actions-stack {
+
+        bottom: calc(20px + var(--safe-area-inset-bottom));
+
+    }
+
+
+
+    /* Smalle schermen (Ôëñ380px, bv. Galaxy S24 op 360px): vaste maten ~8%
+
        kleiner, zodat de verhoudingen matchen met een 390px-toestel
+
        (iPhone 12). Raakt alleen deze letter-/logomaten; de zoekpil blijft
+
        40px hoog en alle knoppen behouden hun maat. */
+
+    
+
+        .sheet-title { font-size: 18px; }
+
+        .card-body h3 { font-size: 23px; }
+
+    }
+
+
+    /* Smalle schermen (≤380px, bv. Galaxy S24 op 360px): vaste maten ~8%
+        kleiner, zodat de verhoudingen matchen met een 390px-toestel
+        (iPhone 12). Raakt alleen deze letter-/logomaten; de zoekpil blijft
+        40px hoog en alle knoppen behouden hun maat. */
     @media (max-width: 380px) {
         .header-logo img { height: 37px; }
         .search-container input { font-size: 14px; }
@@ -1396,4 +2799,166 @@
         .sheet-title { font-size: 18px; }
         .card-body h3 { font-size: 23px; }
     }
+
+    /* ---- Floating detail sheet v1.7.115 Phase1 pure container (v2 corrections) ---- */
+    #mobile-detail-sheet {
+        display: flex;
+        flex-direction: column;
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + var(--safe-area-inset-bottom));
+        top: auto;
+        height: var(--detail-half-h, 58vh);
+        max-height: calc(100dvh - var(--header-height) - 24px - var(--safe-area-inset-bottom));
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+        outline: 2px solid var(--svr-yellow);
+        outline-offset: -2px;
+        border: none;
+        z-index: 2100;
+        overflow: hidden;
+        transform: translateY(calc(100% + 32px + var(--safe-area-inset-bottom)));
+        will-change: transform, clip-path;
+        touch-action: none;
+        visibility: hidden;
+    }
+    body.sheet-half #mobile-detail-sheet {
+        box-shadow: 0 8px 24px rgba(0,0,0,0.20), 0 2px 8px rgba(0,0,0,0.12);
+    }
+    #mobile-detail-sheet.is-open { visibility: visible; transform: translateY(0); }
+    #mobile-detail-sheet.is-dragging { transition: none !important; }
+    .mobile-detail-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 0;
+        background: #fff;
+        touch-action: pan-y;
+    }
+    /* ---- Floating sheet IS card outer, inner keeps original detail CSS (veeg etc) ---- */
+    #mobile-detail-scroll .injected-detail-content {
+        padding: 0 0 24px;
+        box-sizing: border-box;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+    /* Constrain original desktop layout to sheet width, but preserve its own cards/backgrounds */
+    #mobile-detail-scroll .container,
+    #mobile-detail-scroll .container-fluid {
+        width: 100% !important; max-width: 100vw !important;
+        padding: 0 !important; margin: 0 !important; box-sizing: border-box !important;
+    }
+    #mobile-detail-scroll .row {
+        width: 100% !important; margin: 0 !important; padding: 0 !important;
+        display: flex !important; flex-direction: column !important; box-sizing: border-box !important;
+    }
+    #mobile-detail-scroll .col-sm-8, #mobile-detail-scroll .col-sm-4,
+    #mobile-detail-scroll .col-sm-6, #mobile-detail-scroll .col-sm-12 {
+        width: 100% !important; max-width: 100% !important;
+        padding: 10px 16px !important; margin: 0 !important; box-sizing: border-box !important;
+        float: none !important; display: block !important;
+    }
+    /* Keep original card styling like #detail-container .card – white bg, border, radius 12 */
+    #mobile-detail-scroll .card {
+        background-color: #fff; border: 1px solid rgba(0,0,0,.125); border-radius: 12px;
+        position: relative; display: flex; flex-direction: column; min-width: 0;
+        word-wrap: break-word; box-sizing: border-box; max-width: 100%;
+    }
+    #mobile-detail-scroll .card.p-2 { padding: 0.5rem !important; }
+    #mobile-detail-scroll .card.p-3 { padding: 1rem !important; }
+    #mobile-detail-scroll .border-radius { border-radius: 12px !important; }
+
+    /* Preserve veeg-yellow – original #detail-container .veeg-campings needs its bg image, less fat font */
+    #mobile-detail-scroll .veeg-campings {
+        display: block !important; width: 100% !important; max-width: 100% !important;
+        background: url("https://svr.nl/static/images/veeg_geel.png") center center / 100% 100% no-repeat !important;
+        padding: 10px 15px !important; margin-bottom: 10px !important; float: none !important; box-sizing: border-box !important;
+    }
+    #mobile-detail-scroll .veeg-campings h1 {
+        font-size: 22px !important; font-weight: 400 !important; font-style: normal !important;
+        margin: 0 !important; font-family: 'Befalow', sans-serif !important;
+        color: #333 !important; word-wrap: break-word; letter-spacing: 0.2px;
+    }
+    #mobile-detail-scroll .veeg-yellow { background-size: 100% 100%; }
+    #mobile-detail-scroll .veeg-campings .befalow { font-weight: 400 !important; }
+
+    /* Facilities yellow bar – less high than previous (original ~34px) */
+    #mobile-detail-scroll .p-3 .p-2[style*="FDCC01"] {
+        padding: 6px 12px !important; min-height: 32px !important;
+        display: flex !important; align-items: center !important;
+    }
+    #mobile-detail-scroll .p-3 .p-2[style*="FDCC01"] h5 {
+        margin: 0 !important; font-weight: 400 !important; font-size: 1.02rem !important;
+        font-family: 'Befalow', sans-serif !important;
+    }
+
+    /* ? tooltip icon yellow like original */
+    #mobile-detail-scroll .p-2.mt-4 strong svg[fill="#FDCC01"],
+    #mobile-detail-scroll .p-2.mt-4 strong svg[fill="currentColor"] {
+        fill: #FDCC01 !important; color: #FDCC01 !important;
+    }
+    #mobile-detail-scroll .p-2.mt-4 strong svg path { fill: #FDCC01 !important; }
+
+    /* Tarief + Overige Tarieven – replicate desktop table layout, with Normaal column */
+    #mobile-detail-scroll .object_pricing { font-size: 16px !important; width: 100% !important; overflow-x: auto !important; }
+    #mobile-detail-scroll .object_pricing table { width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; }
+    #mobile-detail-scroll .object_pricing td { width: auto !important; padding: 8px 5px !important; border-bottom: 1px solid #eee !important; }
+    #mobile-detail-scroll .object_pricing td:not(:first-child) { width: 65px !important; text-align: center !important; }
+
+    /* SVR categorie spacing – keep empty row before it (original p-2 mt-4) */
+    #mobile-detail-scroll .p-2.mt-4 { margin-top: 1.5rem !important; display: block; }
+    #mobile-detail-scroll .mt-4 { margin-top: 1.5rem !important; }
+
+        /* Reserve form – keep bootstrap form styling and empty rows spacing like original */
+    #mobile-detail-scroll .form-control, #mobile-detail-scroll .form-select {
+        display: block; width: 100%; box-sizing: border-box; padding: .5rem .75rem; margin: 0 0 .6rem 0;
+        font-size: 1rem; color: #212529; background-color: #fff; border: 1px solid #ced4da; border-radius: .375rem;
+    }
+    #mobile-detail-scroll textarea.form-control { font-family: inherit; }
+    #mobile-detail-scroll .input-group { margin-bottom: .6rem; }
+    #mobile-detail-scroll small { font-size: 13px; display: block; margin-top: .5rem; }
+    #mobile-detail-scroll #aanvraag .row { margin-bottom: .5rem; }
+    #mobile-detail-scroll #aanvraag hr { margin: 1rem 0; }
+    #mobile-detail-scroll #aanvraag br { display: block; }
+
+    /* Buttons – exact original blue button size/background + light button */
+    #mobile-detail-scroll .btn { display: inline-block; padding: .5rem 1rem; border: 1px solid transparent; border-radius: .375rem; cursor: pointer; text-decoration: none; font-size: 1rem; box-sizing: border-box; }
+    #mobile-detail-scroll .btn-light { background-color: #f8f9fa; color: #212529; border-color: #dee2e6; }
+    #mobile-detail-scroll .btn-svr-blue { background-color: #008AD3; color: #fff; border-color: #008AD3; }
+    #mobile-detail-scroll .btn-svr-blue:hover { background-color: #006ebc; border-color: #006ebc; }
+    #mobile-detail-scroll .border-radius { border-radius: 12px !important; }
+    #mobile-detail-scroll #send_button { display: inline-block; }
+
+    /* Right column – address/phone/email/GPS – preserve original centered cards like #detail-container */
+    #mobile-detail-scroll .col-sm-4.pt-5 { padding-top: 1.5rem !important; }
+    #mobile-detail-scroll .col-sm-4 .card.text-center { background-color: #fff; border: 1px solid rgba(0,0,0,.125); border-radius: 12px; padding: .5rem !important; text-align: center; margin-bottom: 1rem; }
+    #mobile-detail-scroll .col-sm-4 .card.mt-5 { margin-top: 3rem !important; }
+    #mobile-detail-scroll .col-sm-4 .text-center.p-2 { background-color: #fff; border: 1px solid rgba(0,0,0,.125); border-radius: 12px; padding: .5rem !important; text-align: center; margin-bottom: 1rem; box-sizing: border-box; }
+    #mobile-detail-scroll .col-sm-4 strong { display: block; }
+    #mobile-detail-scroll .col-sm-4 span { display: block; word-wrap: break-word; }
+    #mobile-detail-scroll .col-sm-4 small { display: block; font-size: 13px; }
+
+    #mobile-detail-scroll .detail-header { border-radius: 0; overflow: hidden; touch-action: none; cursor: grab; }
+    #mobile-detail-scroll .detail-header h3 { font-weight: 400 !important; letter-spacing: 0.2px; }
+    #mobile-detail-scroll .detail-header:active { cursor: grabbing; }
+    #mobile-detail-scroll img, #mobile-detail-scroll .swiper, #mobile-detail-scroll .svr-detail-swiper {
+        max-width: 100% !important; box-sizing: border-box !important;
+    }
+    #mobile-detail-scroll .svr-detail-swiper { width: 100% !important; height: 240px; background: rgb(248, 248, 248); position: relative; touch-action: pan-y; overflow: hidden; margin-bottom: 20px; }
+    /* Footer – fill bottom, no white space when scrolled full up (remove margin-bottom gap, add safe-area) */
+    #mobile-detail-scroll .footer { background-color: #008AD3 !important; color: black !important; padding: 3rem 1.5rem calc(3rem + env(safe-area-inset-bottom, 0px)) !important; margin-top: 2rem !important; margin-bottom: 0 !important; min-height: auto; }
+    #mobile-detail-scroll .footer .container { margin-bottom: 0 !important; padding-bottom: 0 !important; }
+    #mobile-detail-scroll .injected-detail-content { padding-bottom: 0 !important; }
+    #mobile-detail-scroll .injected-detail-content > .container-fluid:last-child { margin-bottom: 0 !important; padding-bottom: 0 !important; }
+    #mobile-detail-scroll .footer a { color: black !important; text-decoration: underline; }
+    #mobile-detail-scroll .footer h3 { color: black !important; font-family: 'Befalow', sans-serif; font-weight: 400 !important; }
+    body.detail-sheet-open .map-actions-stack { pointer-events: none; }
+    #sheet-list .camping-card.detail-growing .card-body,
+    #sheet-list .camping-card.detail-growing .camping-actions { opacity: 0; transition: opacity .18s ease-out; }
 }
+

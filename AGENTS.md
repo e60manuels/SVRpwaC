@@ -12,6 +12,16 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
+## Status (bijgewerkt t/m v1.7.111 detail-sheet Phase1 pure container corrections)
+
+- v1.7.111 detail-sheet Phase1 pure container corrections (real-device feedback):
+  1. **Content fit**: `#mobile-detail-sheet` overflow hidden clips sticky yellow header to rounded corners; `.mobile-detail-scroll` overflow-y auto + pan-y only. Inner detail card chrome removed inside float (background/border/radius/shadow reset via `#mobile-detail-scroll .card` rules). Uniform padding 0 16px 24px in `.injected-detail-content` matching tile inner, images/swiper/forms/tables max-width 100% + table-layout fixed + overflow-wrap anywhere — no horizontal overflow, no font-size change.
+  2. **Container style**: tile-exact: border-radius 12px from tile, shadow 0 2px 8px (and 0 8px 24px + 0 2px 8px in sheet-half) and yellow outline `outline:2px solid var(--svr-yellow) outline-offset:-2px` same as `.sheet-item-active`. No duplicated magic numbers; CSS rebuilt from base commit `feature/mobile-bottom-sheet` + single floating block to avoid losing half-state outline/triangles.
+  3. **Closing bug fix**: close `finished` handler does in one go: cancel anim, clear clip-path/transform/opacity/will-change, visibility:hidden + aria-hidden, scrollTop 0, fullyRestoreTile() removes .detail-growing + inline visibility/opacity on tile and children, verifies getAnimations() empty, restores computed styles. Interrupted/rapid open-close handled via `cancelAnim()` + `fullyRestoreTile()` at open start + `animGen` guards.
+  4. **Swipe down**: drag-to-close on header (always) and on content when scrollTop ≤2 (only downwards). Reuses sheet gesture: pointerdown→move (preventDefault, transform translateY), velocity sample last 300ms, threshold 90px or vel>0.6 + 30px → reverse anim to tile rect (clip inset + translateY), else snap back 260ms. Normal scroll intact, map gestures not leaking.
+  5. **Regression restored**: tail of `local_style.css` rebuilt from `feature/mobile-bottom-sheet` base — all sheet-item-active outline, ::before/::after triangles, carousel-hint pulses, map-actions-stack positions preserved. Verified `sheet-item-active`, `carousel-hint`, `.map-actions-stack` still present.
+- v1.7.110 base: WAAPI clip-path inset() round radius + transform only, z-index 2100 >2000 covers icon stack via stacking, skeleton immediate name/city then /api/objects/{id}, pan only if marker hidden, history/svr-nav/filter/fav intact, desktop untouched.
+
 ## Status (bijgewerkt t/m v1.7.108)
 
 **Klaar en op het toestel getest**

@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.109"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.115"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2441,7 +2441,420 @@ window.hideFilterOverlay = function() {
     };
 })();
 
+
+// [SECTION: MOBILE_DETAIL_FLOAT] Phase1 pure container — v2 corrections: close bug fix + swipe down + content fit - FIX white tile bug
+(function(){
+    if(window.SVR_DETAIL_FLOAT_READY) return;
+    window.SVR_DETAIL_FLOAT_READY = true;
+    function qs(id){return document.getElementById(id);}
+    var floatEl=null, scrollEl=null, isOpen=false, currentId=null, tileRect=null, savedScrollPos=0, activeTileId=null, activeAnim=null, animGen=0, tileCardRef=null;
+    var pointerId=null, startY=0, currentDY=0, dragFrame=0, velSamples=[], dragActive=false, dragFromHeader=false;
+    function ensureEls(){ if(floatEl) return true; floatEl=qs('mobile-detail-sheet'); scrollEl=qs('mobile-detail-scroll'); return !!(floatEl&&scrollEl); }
+    function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
+    function getTileCard(id){ var list=qs('sheet-list'); if(!list) return null; return list.querySelector('[data-camping-id="'+id+'"]')||null; }
+    function measureRect(el){ if(!el) return null; var r=el.getBoundingClientRect(); if(!r||r.width<1) return null; return {top:r.top,left:r.left,width:r.width,height:r.height}; }
+    function computeHalf(){
+        var vh=window.innerHeight; var h=Math.round(vh*0.58); var minH=260; var maxH=Math.max(minH, vh-88-48);
+        if(h<minH) h=minH; if(h>maxH) h=maxH;
+        document.documentElement.style.setProperty('--detail-half-h', h+'px'); return h;
+    }
+    function cancelAnim(){ animGen++; if(activeAnim){try{activeAnim.cancel();}catch(e){} activeAnim=null;} }
+    function getTileRadius(){ var sample=document.querySelector('#sheet-list .camping-card'); if(sample){ var br=getComputedStyle(sample).borderRadius; if(br&&br!=='0px') return br.split(' ')[0]; } return '12px'; }
+    function clipForProgress(finalH,tileH,p,hasTile,radius){
+        var rad=radius||'12px';
+        if(!hasTile){ var insetBottom=(1-p)*100; return 'inset(0 0 '+insetBottom+'% 0 round '+rad+')'; }
+        var th=Math.min(finalH, tileH||finalH); var topAtStart=finalH-th; var topNow=topAtStart*(1-p); var topPct=finalH>0?(topNow/finalH)*100:0;
+        return 'inset('+topPct+'% 0 0 0 round '+rad+')';
+    }
+    function escDiv(s){ var d=document.createElement('div'); d.textContent=String(s||''); return d.innerHTML; }
+
+    function fullyRestoreTile(){
+        try{
+            if(tileCardRef){
+                tileCardRef.classList.remove('detail-growing');
+                tileCardRef.style.removeProperty('visibility');
+                tileCardRef.style.removeProperty('opacity');
+                var cb=tileCardRef.querySelector('.card-body'); if(cb){ cb.style.removeProperty('opacity'); cb.style.removeProperty('visibility'); }
+                var ca=tileCardRef.querySelector('.camping-actions'); if(ca){ ca.style.removeProperty('opacity'); ca.style.removeProperty('visibility'); }
+                try{ tileCardRef.getAnimations&&tileCardRef.getAnimations().forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){}
+            }
+            var list=qs('sheet-list');
+            if(list){
+                list.querySelectorAll('.camping-card.detail-growing').forEach(function(c){
+                    c.classList.remove('detail-growing');
+                    c.style.removeProperty('visibility');
+                    c.style.removeProperty('opacity');
+                    var b=c.querySelector('.card-body'); if(b){ b.style.removeProperty('opacity'); b.style.removeProperty('visibility'); }
+                    var ac=c.querySelector('.camping-actions'); if(ac){ ac.style.removeProperty('opacity'); ac.style.removeProperty('visibility'); }
+                });
+                list.querySelectorAll('.camping-card[style*="visibility"]').forEach(function(c){
+                    if(c!==tileCardRef) c.style.removeProperty('visibility');
+                });
+            }
+        }catch(e){}
+    }
+    function clearFloatStyles(){
+        if(!floatEl) return;
+        try{ floatEl.getAnimations&&floatEl.getAnimations().forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){}
+        floatEl.style.removeProperty('clip-path');
+        floatEl.style.removeProperty('transform');
+        floatEl.style.removeProperty('opacity');
+        floatEl.style.removeProperty('will-change');
+        floatEl.classList.remove('is-dragging');
+    }
+    function hideFloatImmediate(){
+        if(!ensureEls()) return;
+        cancelAnim(); clearFloatStyles();
+        floatEl.classList.remove('is-open');
+        floatEl.style.visibility='hidden';
+        floatEl.setAttribute('aria-hidden','true');
+        if(scrollEl) { try{ scrollEl.scrollTop=0; }catch(e){} scrollEl.innerHTML=''; }
+        fullyRestoreTile();
+        document.body.classList.remove('detail-sheet-open');
+        isOpen=false; currentId=null; tileRect=null; tileCardRef=null;
+    }
+
+    function openFloating(objectId){
+        if(isDesktop()) return false;
+        if(!ensureEls()) return false;
+        if(isOpen && currentId===objectId) return true;
+        cancelAnim(); fullyRestoreTile(); clearFloatStyles();
+        currentId=objectId; var id=objectId;
+        var tileCard=getTileCard(id);
+        if(!tileCard){ var list=qs('sheet-list'); if(list) tileCard=list.querySelector('.camping-card[data-camping-id]'); }
+        var tileR=tileCard?measureRect(tileCard):null; tileRect=tileR; tileCardRef=tileCard||null;
+        var listEl=qs('sheet-list');
+        if(listEl){
+            try{ savedScrollPos = listEl.scrollWidth>listEl.clientWidth ? listEl.scrollLeft : listEl.scrollTop; }catch(e){ savedScrollPos=0; }
+            var active=listEl.querySelector('.sheet-item-active'); activeTileId=active?active.getAttribute('data-camping-id'):id;
+        }
+        if(window.mobileSheet && window.mobileSheet.rememberState) window.mobileSheet.rememberState();
+        document.body.classList.add('detail-sheet-open');
+
+        var all=window.staticCampsites||[]; var campingMeta=null;
+        for(var i=0;i<all.length;i++){ if(all[i]&&all[i].id===id){ campingMeta=all[i]; break; } }
+        var nameHint=campingMeta&&campingMeta.properties?campingMeta.properties.name:'Camping laden...';
+        var cityHint=campingMeta&&campingMeta.properties?campingMeta.properties.city:'';
+        // skeleton immediate
+        try{
+            scrollEl.innerHTML='<div class="detail-skeleton-loading" style="padding:16px"><div style="font-family:Befalow;font-size:22px;color:#005B99;margin:6px 0 4px;">'+escDiv(nameHint)+'</div>'+(cityHint?'<div style="color:#92d050;font-size:13px;margin-bottom:12px;">'+escDiv(cityHint)+'</div>':'')+'<div style="height:14px;background:#eee;border-radius:6px;margin:10px 0;width:90%"></div><div style="height:14px;background:#eee;border-radius:6px;margin:10px 0;width:70%"></div><div style="height:120px;background:#eee;border-radius:8px;margin:16px 0"></div></div>';
+            scrollEl.scrollTop=0;
+        }catch(e){}
+        computeHalf();
+        var br=getTileRadius();
+        var finalH=0;
+        try{
+            // measure final height: make visible off-screen measurement without animation
+            floatEl.style.visibility='hidden';
+            floatEl.classList.add('is-open');
+            // force layout
+            void floatEl.offsetWidth;
+            finalH=floatEl.getBoundingClientRect().height||0;
+            floatEl.classList.remove('is-open');
+            floatEl.style.visibility='';
+        }catch(e){ finalH=0; }
+        if(!finalH || finalH<100){
+            var vh=window.innerHeight||800; finalH=Math.round(vh*0.58);
+        }
+        if(tileCard) tileCard.classList.add('detail-growing');
+
+        // set initial clip and transform
+        try{
+            floatEl.style.clipPath=clipForProgress(finalH, tileR?tileR.height:0, 0, !!tileR, br);
+            floatEl.style.willChange='clip-path, transform';
+            floatEl.classList.add('is-open');
+            floatEl.setAttribute('aria-hidden','false');
+            floatEl.style.visibility='visible';
+            isOpen=true;
+        }catch(e){
+            // fallback: show without clipPath if not supported
+            floatEl.classList.add('is-open');
+            floatEl.style.visibility='visible';
+            floatEl.setAttribute('aria-hidden','false');
+            isOpen=true;
+            fullyRestoreTile(); // avoid white tile on failure
+            try{ renderDetailIntoFloatReal(id); }catch(_){}
+            return true;
+        }
+
+        var duration=360; var easing='cubic-bezier(0.32,0.72,0,1)'; var gen=animGen;
+        var anim;
+        try{
+            anim=floatEl.animate([
+                {clipPath:clipForProgress(finalH, tileR?tileR.height:0, 0, !!tileR, br), transform:'translateY('+(tileR?Math.max(0,0)*0.0:16)+'px)', opacity:0},
+                {clipPath:clipForProgress(finalH, tileR?tileR.height:0, 1, !!tileR, br), transform:'translateY(0px)', opacity:1}
+            ],{duration:duration,easing:easing,fill:'forwards'});
+        }catch(e){
+            // clipPath animate not supported: fallback to transform+opacity
+            try{
+                anim=floatEl.animate([{transform:'translateY(20px)', opacity:0},{transform:'translateY(0px)', opacity:1}],{duration:duration,easing:easing,fill:'forwards'});
+            }catch(_){ anim=null; }
+        }
+        activeAnim=anim;
+
+        var onOpened=function(){
+            if(gen!==animGen) return;
+            activeAnim=null;
+            try{
+                floatEl.style.clipPath='inset(0 round '+br+')';
+                void floatEl.offsetWidth;
+            }catch(e){}
+            floatEl.style.clipPath='';
+            floatEl.style.transform='';
+            floatEl.style.willChange='';
+            // keep tile hidden only visually hidden via CSS class? Instead keep visibility hidden but preserve layout by using opacity? Spec says outer card hidden final. We use visibility hidden but also ensure next tile not white
+            if(tileCard){
+                // hide tile but keep space? For carousel, hiding causes layout shift white. Better: make tile invisible but keep its slot by opacity 0 + visibility hidden
+                tileCard.style.visibility='hidden';
+            }
+            try{ renderDetailIntoFloatReal(id); }catch(e){ if(window._svrLog) window._svrLog('render err '+e.message); }
+            try{
+                var latLng=null;
+                if(campingMeta&&campingMeta.geometry&&campingMeta.geometry.coordinates){ latLng={lat:campingMeta.geometry.coordinates[1], lng:campingMeta.geometry.coordinates[0]}; }
+                if(latLng && typeof map!=='undefined' && map && map.panInside){
+                    var halfVar=getComputedStyle(document.documentElement).getPropertyValue('--detail-half-h'); var halfPx=parseFloat(halfVar)||260;
+                    var boundsContains = map.getBounds && map.getBounds().pad(-0.08).contains([latLng.lat, latLng.lng]);
+                    if(!boundsContains) { map.panInside([latLng.lat, latLng.lng], {paddingBottomRight:[0, halfPx+24], animate:true}); }
+                }
+            }catch(e){}
+            if(window._svrLog) window._svrLog('opened finished, tile hidden, detail rendered');
+        };
+
+        if(anim && anim.finished){
+            anim.finished.then(onOpened).catch(function(){ onOpened(); });
+        }else{
+            // no WAAPI, finish immediately
+            setTimeout(onOpened, 20);
+        }
+        return true;
+    }
+
+    function renderDetailIntoFloatReal(objectId){
+        var apiBase=window.API_BASE||'https://svr-backend.e60-manuels.workers.dev';
+        var detailUrl=apiBase+'/api/objects/'+objectId;
+        function onData(data){
+            var obj=(data&&data.object)||{}; var p=obj.properties||{};
+            var coords=(obj.geometry&&obj.geometry.coordinates)||[]; var lat=coords.length>1?coords[1]:null; var lng=coords.length>1?coords[0]:null;
+            var name=p.name||'Onbekende camping'; var city=p.city||''; var adres=p.adres||''; var zipcode=p.zipcode||''; var country=p.country_full||'';
+            var description=String(p.description||p.short_description||'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/\r?\n/g,'<br>');
+            var images=(Array.isArray(p.images)?p.images:[]).filter(function(u){return typeof u==='string'&&u;}).map(function(u){ return /^https?:\/\//.test(u)?u:apiBase+u; });
+            var facList=(Array.isArray(p.facilities)?p.facilities:[]).filter(function(f){return typeof f==='string'&&f;});
+            var tariffs=(p.tarieven&&typeof p.tarieven==='object')?p.tarieven:{}; var canReserve=(String(p.reservering)==='1'||p.reservering===true||parseInt(p.reservering)>0);
+            var phone=p.tel||''; var email=p.email||''; var url=p.url||''; var zipCity=[zipcode,city].filter(function(s){return String(s).trim();}).map(function(s){return String(s).toUpperCase();}).join(', ');
+            function esc(str){ var d=document.createElement('div'); d.textContent=String(str||''); return d.innerHTML; }
+            function cleanDetailDescription(raw){
+                var nameCmp=String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
+                var s=String(raw||'').replace(/<br\s*\/?>/gi,'<br>'); var blocks=s.split('<br>').map(function(b){return b.replace(/&nbsp;/gi,' ').trim();}).filter(Boolean);
+                var favIdx=blocks.findIndex(function(b){return b.toLowerCase().replace(/\s+/g,' ') === 'favoriet';});
+                if(favIdx>0){ var end=favIdx; for(var i=favIdx+1;i<blocks.length;i++){ if(blocks[i].toLowerCase().replace(/\s+/g,' ')===nameCmp||blocks[i].toLowerCase().replace(/\s+/g,' ')==='favoriet') end=i; else break; } blocks=blocks.slice(end+1); }
+                var out=blocks[0]||''; for(var j=1;j<blocks.length;j++){ var b=blocks[j]; out+=(b.charAt(0)==='-'?'<br>':'<br><br>')+b; } return out;
+            }
+            function toDMS(coord,isLat){ var abs=Math.abs(coord); var d=Math.floor(abs); var mFloat=(abs-d)*60; var m=Math.floor(mFloat); var s=Math.round((mFloat-m)*60); var dir=isLat?(coord>=0?'N':'S'):(coord>=0?'E':'W'); return d+'° '+m+"' "+s+'" '+dir; }
+            var COIN_SVG=function(n){var h='';for(var i=0;i<n;i++) h+='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:24px;display:inline;fill:#FDCC01;margin-top:-4px;"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25Zm-1.902 7.098a3.75 3.75 0 0 1 3.903-.884.75.75 0 1 0 .498-1.415A5.25 5.25 0 0 0 8.005 9.75H7.5a.75.75 0 0 0 0 1.5h.054a5.281 5.281 0 0 0 0 1.5H7.5a.75.75 0 0 0 0 1.5h.505a5.25 5.25 0 0 0 6.494 2.701.75.75 0 1 0-.498-1.415 3.75 3.75 0 0 1-4.252-1.286h3.001a.75.75 0 0 0 0-1.5H9.075a3.77 3.77 0 0 1 0-1.5h3.675a.75.75 0 0 0 0-1.5h-3c.105-.14.221-.274.348-.402Z" clip-rule="evenodd"></path></svg>'; return h;};
+            var catCoins=function(v){return COIN_SVG(Math.max(0,parseInt(v)||0));};
+            var mainTariffKeys=['Laagseizoen','Hoogseizoen','Gehele Seizoen']; var tariffValues=[],otherTariffs=[],tariffHeader='Normaal';
+            Object.keys(tariffs).forEach(function(k){var v=tariffs[k]; if(mainTariffKeys.indexOf(k)!==-1){tariffValues.push({key:k,val:String(v==null?'':v)});} else if(String(k).toLowerCase()==='overige tarieven'){tariffHeader=String(v==null?'Normaal':v);} else {otherTariffs.push({key:k,val:String(v==null?'':v)});}});
+            var formatPrice=function(v){v=String(v||'').trim(); if(!v) return ''; if(v.indexOf('€')!==-1||v.indexOf('EUR')!==-1) return v; return /^[\d.,]+$/.test(v)?'€ '+v:v;};
+            var overigeCell=function(v){v=String(v||'').trim(); if(!v) return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2f9e44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;"><path d="M4 12.5l5 5L20 6.5"/></svg>'; return esc(formatPrice(v));};
+            var closeBtn='<div class="detail-header" style="position: sticky; top: 0; background: #FDCC01; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; z-index: 10001; box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: grab; touch-action: none;">'
+                +'<div style="width: 40px; height: 5px; background: #BBB; border-radius: 3px; margin-bottom: 8px;"></div>'
+                +'<div style="width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 0 5px;">'
+                +'<button onclick="window.handleDetailBack()" style="background: none; border: none; font-size: 20px; cursor: pointer; padding: 5px; color: #333; font-weight: 400;"><i class="fas fa-arrow-left"></i></button>'
+                +'<h3 style="margin: 0; font-family: Befalow, sans-serif; color: #333; font-size: 1.15rem; font-weight: 400; letter-spacing: 0.2px;">Camping Details</h3>'
+                +'<div style="width: 30px;"></div></div></div>';
+            var reserveForm=canReserve?'<div class="card p-2 border-radius" id="aanvraag">'
+                +'<p class="p-0 pt-0 m-0 pb-0 text-center"><span class="text-center mx-auto befalow" style="font-size: 33px; text-transform: capitalize; padding: 2rem; line-height: 5rem; font-family: Befalow, sans-serif !important;">Reserveringsaanvraag</span></p>'
+                +'<p>U kunt bij deze camping direct een reserveringsaanvraag doen. De camping neemt dan zo spoedig mogelijk contact met u op.<br><br><strong>Let op:</strong><br>Dit is geen definitieve reservering.</p>'
+                +'<div class="row"><div class="col-sm-6 text-center"><h3 class="befalow" style="font-family: Befalow, sans-serif !important; font-size: 20px;">Aankomstdatum</h3><input type="date" oninput="window.validateReserveringForm()" id="start_date" class="form-control"></div><div class="col-sm-6 text-center"><h3 class="befalow" style="font-family: Befalow, sans-serif !important; font-size: 20px;">Vertrekdatum</h3><input type="date" oninput="window.validateReserveringForm()" id="end_date" class="form-control"></div></div>'
+                +'<div class="row"><div class="col-sm-6"><small>Contact Naam:</small><br><div class="input-group"><input type="text" oninput="window.validateReserveringForm()" id="contact_name" class="form-control"></div></div><div class="col-sm-6"><small>Contact mailadres:</small><br><div class="input-group"><input type="text" style="text-transform: lowercase;" oninput="window.validateReserveringForm()" id="contact_email" class="form-control"></div></div></div>'
+                +'<div class="row"><div class="col-sm-6"><small>Aantal personen:</small><br><div class="input-group"><input type="number" min="1" oninput="window.validateReserveringForm()" id="persons" class="form-control" value="1"></div></div><div class="col-sm-6"><small>Contact telefoonnummer:</small><br><div class="input-group"><input type="text" id="contact_phone" oninput="window.validateReserveringForm()" class="form-control"></div></div></div>'
+                +'<small> Met welk kampeermiddel komt u?</small><select class="form-select" id="kampeermiddel"><option>Caravan</option><option>Camper</option><option>Tent</option><option>Vouwwagen</option><option>Anders</option></select>'
+                +'<small> Neemt u een huisdier mee?</small><select class="form-select" id="huisdier"><option>Nee</option><option>Ja, 1 hond</option><option>Ja, 2 honden</option><option>Ja, ander dier</option></select>'
+                +'<small>Donateursnummer</small><input type="text" class="form-control" id="donateursnummer"><hr><small class="mt-4">Opmerkingen:</small><textarea class="form-control" id="notes" rows="4"></textarea><br>'
+                +'<button disabled="" class="btn btn-svr-blue border-radius" id="send_button" onclick="window.detailReserveringSubmit(\''+esc(email)+'\', \''+esc(name)+'\')">Reservering aanvragen</button></div>' : '';
+            var bodyParts=[];
+            bodyParts.push('<div class="container-fluid pt-0"><div class="row"><div class="col-sm-8 p-4 pt-2">');
+            bodyParts.push('<a class="btn btn-light mt-4 ms-4" href="https://www.svr.nl/objects" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-arrow-left"></i><span class="d-none d-lg-inline-block"> Terug naar overzicht </span></a><br><br>');
+            bodyParts.push('<div class="card p-3 fw-light" style="display: block; border-radius: 0 15px 15px 0; border: 1px solid rgba(0,0,0,.1); font-size: 12pt; background-color: white; color: #2e2e2e;"><div>');
+            bodyParts.push('<div class="veeg-yellow d-inline-block float-left text-center veeg-campings" style="text-transform: capitalize; background-size: 100% 100%;"><h1 class="befalow float-center" style="font-family: Befalow, sans-serif !important; font-weight: 400 !important; letter-spacing: 0.2px;">'+esc(name)+'</h1></div>');
+            bodyParts.push('<h1 class="float-right d-inline-block"><button class="btn btn-light shadow-none ml-auto" id="heart_'+objectId+'" title="Favoriet (offline opgeslagen)" style="color: #d11a2a;" onclick="window.toggleSVRFavorite(\''+objectId+'\'); return false;"><i class="'+(window.isSVRFavorite(objectId)?'fa-solid':'fa-regular')+' fa-heart"></i> Favoriet</button></h1></div><hr style="color: rgba(0,0,0,.2)">');
+            if(description && String(description).trim()){ bodyParts.push(cleanDetailDescription(String(description).trim())); }
+            bodyParts.push('</div>');
+            if(facList.length>0){
+                bodyParts.push('<div class="p-3"><div class="row"><div class="col-sm-12"><div class="p-2" style="background-color:#FDCC01; padding: 6px 12px !important; min-height: 34px; display:flex; align-items:center;"><h5 style="margin:0; font-weight:400; font-family: Befalow, sans-serif; font-size: 1.05rem;">Faciliteiten:</h5></div><div class="row w-100">');
+                var mid=Math.ceil(facList.length/2); [facList.slice(0,mid), facList.slice(mid)].forEach(function(col){ if(col.length===0) return; bodyParts.push('<div class="restorelines col-sm-6">'+col.map(function(f){return '- '+f+' <br>';}).join('\n')+'</div>'); });
+                bodyParts.push('</div></div></div></div>');
+            }
+            if(images.length>0){
+                bodyParts.push('<div class="swiper svr-detail-swiper" style="width: 100%; height: 240px; background: rgb(248, 248, 248); position: relative; touch-action: pan-y; overflow: hidden; margin-bottom: 20px;"><div class="swiper-wrapper">'+images.map(function(img){ return '<div class="swiper-slide" style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;"><img src="'+esc(img)+'" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;"></div>'; }).join('')+'</div><div class="swiper-pagination"></div><div class="swiper-button-prev"></div><div class="swiper-button-next"></div></div>');
+            }
+            bodyParts.push('<div class="row"></div>');
+            if(tariffValues.length>0 || otherTariffs.length>0){
+                bodyParts.push('<div class="p-2 object_pricing" style="font-size: 19px;">');
+                if(tariffValues.length>0){ bodyParts.push('<br><strong>Tarief</strong><br>'); tariffValues.forEach(function(t){ bodyParts.push('- '+esc(t.key)+': '+(formatPrice(t.val)?esc(formatPrice(t.val)):'&nbsp;')+'<br>'); }); bodyParts.push('<br>'); }
+                if(otherTariffs.length>0){ bodyParts.push('<table><tbody><tr><td style="width:380px"><p style="margin:0;font-weight:bold;"><strong>Overige Tarieven</strong></p></td><td style="width:50px; text-align: right; margin-right: 1em;">'+esc(tariffHeader)+'</td></tr>'); otherTariffs.forEach(function(t){ bodyParts.push('<tr><td style="width:380px">- '+esc(t.key)+'</td><td style="width:50px; text-align: right; margin-right: 1em;">'+overigeCell(t.val)+'</td><td style="width:50px; text-align: right; margin-right: 1em;"></td></tr>'); }); bodyParts.push('</tbody></table>'); }
+                bodyParts.push('</div>');
+            }
+            var catLaag=parseInt(p.tar_cat_laag)||0, catHoog=parseInt(p.tar_cat_hoog)||0;
+            if(catLaag>0 || catHoog>0){
+                var infoText='<strong>Richttarief p.n. (2 pers.)</strong><br>NL: L €21,90 / H €22,90<br>Buitenland: L €28 / H €30 <br>Incl. kampeermiddel, 4 kWh elektra douche & wifi. <br>Excl. toeristenbelasting & huisdier';
+                bodyParts.push('<div class="p-2 mt-4"><strong style="font-weight:500;">SVR-richttarief categorie <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FDCC01" style="display: inline; width: 22px; height: 22px; margin-top: -3px; vertical-align: middle; filter: drop-shadow(0 0 0 #FDCC01);" data-bs-toggle="tooltip" data-bs-custom-class="popover-left" data-bs-html="true" title="'+esc(infoText).replace(/"/g,'&quot;')+'"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm11.378-3.917c-.89-.777-2.366-.777-3.255 0a.75.75 0 0 1-.988-1.129c1.454-1.272 3.776-1.272 5.23 0 1.513 1.324 1.513 3.518 0 4.842a3.75 3.75 0 0 1-.837.552c-.676.328-1.028.774-1.028 1.152v.75a.75.75 0 0 1-1.5 0v-.75c0-1.279 1.06-2.107 1.875-2.502.182-.088.351-.199.503-.331.83-.727.83-1.857 0-2.584ZM12 18a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clip-rule="evenodd"></path></svg>:</strong><br>');
+                if(catLaag>0) bodyParts.push('<div style="font-size: 95%;">- Laagseizoen: '+catCoins(catLaag)+'</div>');
+                if(catHoog>0) bodyParts.push('<div style="font-size: 95%; margin-top: .2em;">- Hoogseizoen: '+catCoins(catHoog)+'</div>');
+                bodyParts.push('</div>');
+            }
+            bodyParts.push(reserveForm);
+            bodyParts.push('</div>');
+            bodyParts.push('<div class="col-sm-4 pt-5"><div class="card mt-5 text-center border-radius p-2"><strong style="text-transform: capitalize;">'+esc(name)+'</strong><br>');
+            if(adres) bodyParts.push('<span>'+esc(adres)+'</span>'); if(zipCity) bodyParts.push('<span>'+esc(zipCity)+'</span>'); if(country) bodyParts.push('<span>'+esc(country)+'</span>');
+            bodyParts.push('<br>'); if(phone) bodyParts.push('Tel: '+esc(phone)+' <br>'); bodyParts.push('<br>'); if(email) bodyParts.push('E-mail: '+esc(email)); bodyParts.push('<br><br>');
+            var websiteUrl=/^https?:\/\//.test(url)?url:url?('https://'+url):''; if(websiteUrl){ bodyParts.push('<a href="'+esc(websiteUrl)+'" target="_blank" class="btn btn-light befalow border-radius" style="background-color: rgb(0, 139, 211); color: white; font-size: 16pt; font-family: Befalow, sans-serif !important;" rel="noopener noreferrer"> Bekijk website </a>'); }
+            bodyParts.push('</div>');
+            if(lat!==null && lng!==null && !isNaN(lat) && !isNaN(lng)){
+                bodyParts.push('<div class="card text-center border-radius p-2"><br><strong>GPS</strong><small>'+toDMS(lat,true)+' '+toDMS(lng,false)+'</small><small>'+lat.toFixed(4)+', '+lng.toFixed(4)+'</small><br><a href="https://www.google.nl/maps/search/'+lat+','+lng+'" target="_blank" class="btn btn-light befalow border-radius" style="background-color: rgb(0, 139, 211); color: white; font-size: 16pt;" rel="noopener noreferrer"> Routebeschrijving </a></div>');
+            }
+            bodyParts.push('</div></div>');
+            bodyParts.push('<div class="container-fluid footer p-5"><div class="container"><div class="row">');
+            bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Informatie</h3><a href="https://www.svr.nl/veelgestelde-vragen" class="link-dark" target="_blank" rel="noopener noreferrer">Veel gestelde vragen</a> <br><a href="https://www.svr.nl/privacy" class="link-dark" target="_blank" rel="noopener noreferrer">Privacy</a> <br><a href="https://www.svr.nl/algemene-voorwaarden" class="link-dark" target="_blank" rel="noopener noreferrer">Algemene voorwaarden</a> <br><a href="https://svrcamping.de/" class="link-dark" target="_blank" rel="noopener noreferrer">Duitse website</a> <br></div>');
+            bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Voor campings</h3><a href="https://www.svr.nl/boeren" class="link-dark" target="_blank" rel="noopener noreferrer">Ook SVR camping worden?</a> <br></div>');
+            bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Contact SVR</h3><a href="tel:0183352741" class="link-dark">0183 352741</a> <br><br><a href="mailto:info@svr.nl" class="link-dark">info@svr.nl</a></div>');
+            bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Volg ons</h3><a target="_blank" href="https://www.facebook.com/stichtingvrijerecreatie.svr/" style="color: black !important;" rel="noopener noreferrer"><i class="fab fa-facebook" style="font-size: 25pt"></i></a></div>');
+            bodyParts.push('</div></div></div></div>');
+            if(!ensureEls()) return;
+            scrollEl.innerHTML=closeBtn+'<div class="injected-detail-content">'+bodyParts.join('')+'</div>';
+            var swiperEl=scrollEl.querySelector('.svr-detail-swiper');
+            if(swiperEl && typeof Swiper!=='undefined' && !swiperEl.dataset.swiperInitialized){
+                swiperEl.dataset.swiperInitialized='true';
+                try{ new Swiper(swiperEl,{direction:'horizontal',loop:images.length>1,speed:400,roundLengths:true,pagination:{el:'.swiper-pagination',clickable:true},navigation:{nextEl:'.swiper-button-next',prevEl:'.swiper-button-prev'},threshold:10}); }catch(e){}
+            }
+            if(typeof bootstrap!=='undefined'&&bootstrap.Tooltip){ scrollEl.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(el){ try{new bootstrap.Tooltip(el);}catch(e){}}); }
+            if(window.enableSwipeToClose){ var hdr=scrollEl.querySelector('.detail-header'); if(hdr) window.enableSwipeToClose(hdr, window.handleDetailBack, null); }
+            scrollEl.scrollTop=0;
+        }
+        var cached=window._detailCache&&window._detailCache[objectId]; if(cached){onData(cached); return;}
+        fetch(detailUrl).then(function(res){ if(!res.ok) throw new Error('HTTP '+res.status); return res.json(); }).then(function(data){ if(window._detailCache) window._detailCache[objectId]=data; if(currentId===objectId) onData(data); }).catch(function(e){ if(!ensureEls()) return; scrollEl.innerHTML='<div style="padding:16px"><h3 style="color:#c0392b">Fout bij laden</h3><p>'+escDiv(e.message||'')+'</p><button onclick="window.mobileDetailFloat && window.mobileDetailFloat.close()" style="margin-top:12px">Sluiten</button></div>'; });
+    }
+
+    function closeFloating(opts){
+        opts=opts||{}; if(!ensureEls()) return; if(!isOpen) { fullyRestoreTile(); return; }
+        cancelAnim(); dragActive=false; pointerId=null;
+        var finalRect; try{ finalRect=floatEl.getBoundingClientRect(); }catch(e){ finalRect={height: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--detail-half-h'))||300, top:0}; }
+        var hasTile=!!tileRect; var br=getTileRadius(); var duration=300; var gen=animGen;
+        if(tileCardRef){ try{ tileCardRef.style.visibility=''; }catch(e){} }
+        var anim=null;
+        try{
+            anim=floatEl.animate([
+                {clipPath:'inset(0 round '+br+')', transform:'translateY(0px)', opacity:1},
+                {clipPath:clipForProgress(finalRect.height||300, tileRect?tileRect.height:0, 0, hasTile, br), transform:'translateY('+(hasTile?24:24)+'px)', opacity:0}
+            ],{duration:duration,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'forwards'});
+        }catch(e){ anim=null; }
+        activeAnim=anim;
+        var finishClose=function(){
+            if(gen!==animGen) return;
+            activeAnim=null;
+            try{ if(anim) anim.cancel(); }catch(e){}
+            clearFloatStyles();
+            floatEl.classList.remove('is-open');
+            floatEl.style.visibility='hidden';
+            floatEl.setAttribute('aria-hidden','true');
+            if(scrollEl){ try{ scrollEl.scrollTop=0; }catch(e){} scrollEl.innerHTML=''; }
+            fullyRestoreTile();
+            document.body.classList.remove('detail-sheet-open');
+            isOpen=false;
+            try{ var anims=floatEl.getAnimations?floatEl.getAnimations():[]; anims.forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){}
+            try{
+                if(typeof savedScrollPos==='number'){
+                    var l=qs('sheet-list');
+                    if(l){ if(l.scrollWidth>l.clientWidth) l.scrollLeft=savedScrollPos; else l.scrollTop=savedScrollPos; }
+                }
+                if(window.mobileSheet&&window.mobileSheet.restoreState) window.mobileSheet.restoreState(); else if(window.mobileSheet) window.mobileSheet.open('half');
+            }catch(e){}
+            if(!opts.silentHistory&&history.state&&history.state.view==='detail'){ history.back(); }
+            tileRect=null; tileCardRef=null; currentId=null;
+            if(window._svrLog) window._svrLog('closed finished, tile restored');
+        };
+        if(anim && anim.finished){ anim.finished.then(finishClose).catch(finishClose); }
+        else { setTimeout(finishClose, 30); }
+    }
+
+    function onHeaderPointerDown(e){
+        if(!isOpen) return; if(isDesktop()) return; if(e.pointerType==='mouse'&&e.button!==0) return;
+        var hdr=e.target.closest?e.target.closest('.detail-header'):null; if(!hdr) return;
+        startDrag(e, true);
+    }
+    function onContentPointerDown(e){
+        if(!isOpen) return; if(isDesktop()) return;
+        if(!scrollEl) return;
+        if(scrollEl.scrollTop>2) return;
+        startDrag(e, false);
+    }
+    function startDrag(e, fromHeader){
+        startY=e.clientY; currentDY=0; pointerId=e.pointerId; velSamples=[]; dragActive=false; dragFromHeader=fromHeader;
+        window.addEventListener('pointermove', onPointerMove, {passive:false});
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerUp);
+    }
+    function onPointerMove(e){
+        if(pointerId!==null&&e.pointerId!==pointerId) return;
+        var now=performance.now(); velSamples.push([now, e.clientY]); while(velSamples.length&&now-velSamples[0][0]>300) velSamples.shift();
+        var dy=e.clientY-startY;
+        if(!dragActive){
+            if(dragFromHeader){ if(Math.abs(dy)<6) return; }
+            else { if(dy<6) return; if(scrollEl && scrollEl.scrollTop>2) return; }
+        }
+        if(dy<0 && !dragFromHeader) return;
+        if(!dragActive){
+            dragActive=true;
+            floatEl.classList.add('is-dragging');
+            try{ floatEl.setPointerCapture(pointerId);}catch(_){}
+        }
+        if(e.cancelable) e.preventDefault();
+        currentDY=Math.max(0, dy);
+        if(!dragFrame){
+            dragFrame=requestAnimationFrame(function(){ dragFrame=0; floatEl.style.transform='translateY('+currentDY+'px)'; });
+        }
+    }
+    function onPointerUp(){
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        var wasDragging=dragActive; dragActive=false; if(dragFrame){ cancelAnimationFrame(dragFrame); dragFrame=0; }
+        try{ if(pointerId!==null) floatEl.releasePointerCapture(pointerId);}catch(_){} pointerId=null;
+        if(floatEl) floatEl.classList.remove('is-dragging');
+        if(!wasDragging) return;
+        var threshold=90; var vel=0; if(velSamples.length>=2){ var last=velSamples[velSamples.length-1]; var first=velSamples[0]; var dt=last[0]-first[0]; if(dt>20) vel=(last[1]-first[1])/dt; }
+        var shouldClose=currentDY>threshold||(vel>0.6&&currentDY>30);
+        if(shouldClose){ closeFloating({silentHistory:false}); }
+        else { floatEl.style.transition='transform 260ms cubic-bezier(0.32,0.72,0,1)'; floatEl.style.transform='translateY(0px)'; setTimeout(function(){ if(floatEl){ floatEl.style.transition=''; floatEl.style.transform=''; } },280); }
+    }
+
+    function initEvents(){
+        if(!ensureEls()) return;
+        floatEl.addEventListener('pointerdown', function(ev){
+            var hdr=ev.target.closest&&ev.target.closest('.detail-header');
+            if(hdr){ onHeaderPointerDown(ev); }
+        }, {passive:false});
+        scrollEl.addEventListener('pointerdown', function(ev){
+            var hdr=ev.target.closest&&ev.target.closest('.detail-header');
+            if(hdr) return;
+            if(scrollEl.scrollTop<=2) onContentPointerDown(ev);
+        }, {passive:true});
+        document.addEventListener('keydown', function(ev){ if(ev.key==='Escape'&&isOpen) closeFloating({silentHistory:false}); });
+        window.addEventListener('resize', function(){ if(isOpen) computeHalf(); });
+    }
+
+    window.mobileDetailFloat={open:openFloating, close:function(o){closeFloating(o||{});}, hideImmediate:hideFloatImmediate, isOpen:function(){return isOpen;}, getId:function(){return currentId;}, computeHalf:computeHalf};
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initEvents); else initEvents();
+})();
+
 // --- MAP & CORE LOGIC ---
+
+
+
+
+
+
+
 let isListView = false;
 let isSearching = false;
 logDebug("Map init...");
@@ -3080,13 +3493,23 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
         return; // Vroeg terugkeren, rest van de functie is mobile-only
     }
 
-    // Mobiel: klap het bottom sheet dicht zodat de detailpagina de ruimte krijgt,
-    // maar onthoud de stand: bij sluiten van de detail (onpopstate) wordt die
-    // hersteld. Ook de selectie blijft staan, dus na sluiten zie je dezelfde
-    // camping weer in de tussenstand.
-    if (!isDesktop && window.mobileSheet) {
-        window.mobileSheet.rememberState();
-        window.mobileSheet.collapse({ keepSelection: true });
+    // Mobile: use floating bottom-sheet growing from tile (Phase1 container transform)
+    if (!isDesktop) {
+        if (window.mobileDetailFloat) {
+            if (window.mobileSheet) { window.mobileSheet.rememberState(); }
+            if (wasDetailOpen || filtersWereOpen) {
+                history.replaceState({ view: 'detail', objectId: objectId, source: source }, "", `#detail/${objectId}`);
+            } else {
+                history.pushState({ view: 'detail', objectId: objectId, source: source }, "", `#detail/${objectId}`);
+            }
+            var opened = window.mobileDetailFloat.open(objectId);
+            if (opened) return;
+        }
+        // Fallback to old fullscreen if floating not available
+        if (window.mobileSheet) {
+            window.mobileSheet.rememberState();
+            window.mobileSheet.collapse({ keepSelection: true });
+        }
     }
 
     // CRITICAL FIX: Explicitly remove transform property and force reflow
@@ -3100,26 +3523,18 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
         const elementsToClear = Array.from(detailSheet.children).filter(el => el.id !== 'detail-splash');
         elementsToClear.forEach(el => el.remove());
     } else {
-        // On desktop, clear everything except splash (which is hidden)
         const elementsToClear = Array.from(detailSheet.children);
         elementsToClear.forEach(el => el.remove());
     }
 
-    // Show backdrop (mobile only)
     if (backdrop && !isDesktop) {
         backdrop.style.display = 'block';
         setTimeout(() => backdrop.classList.add('open'), 10);
     }
 
     detailOverlay.style.display = 'block';
+    if (!isDesktop) { setTimeout(() => { detailOverlay.classList.add('open'); }, 10); }
 
-    if (!isDesktop) {
-        setTimeout(() => {
-            detailOverlay.classList.add('open');
-        }, 10);
-    }
-
-    // Push state and fetch content
     if (wasDetailOpen || filtersWereOpen) {
         history.replaceState({ view: 'detail', objectId: objectId, source: source }, "", `#detail/${objectId}`);
     } else {
@@ -3147,32 +3562,25 @@ window.handleDetailBack = function() {
         detailOverlay.classList.remove('detail-from-map', 'detail-from-list');
         detailOverlay.style.display = 'none';
         if (splashScreen) splashScreen.style.display = 'none';
-
-        if (history.state && history.state.view === 'detail') {
-            history.back();
-        }
+        if (history.state && history.state.view === 'detail') { history.back(); }
         return;
     }
-        // Mobile: Animate out
-        detailSheet.classList.remove('open');
-        detailOverlay.classList.remove('open');
-        if (backdrop) backdrop.classList.remove('open');
-        if (splashScreen) splashScreen.classList.add('hide');
-
-        setTimeout(() => {
-            detailOverlay.style.display = 'none';
-            if (backdrop && !document.getElementById('svr-filter-overlay').classList.contains('open')) {
-                backdrop.style.display = 'none';
-            }
-            if (splashScreen) {
-                splashScreen.classList.remove('hide');
-            }
-        }, 400);
-
-    // Navigate back in history
-    if (history.state && history.state.view === 'detail') {
-        history.back();
+    // Mobile: if floating sheet is open, close via floating (reverse anim, restores tile)
+    if (window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) {
+        window.mobileDetailFloat.close({ silentHistory: false });
+        return;
     }
+    // Fallback fullscreen mobile
+    detailSheet.classList.remove('open');
+    detailOverlay.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('open');
+    if (splashScreen) splashScreen.classList.add('hide');
+    setTimeout(() => {
+        detailOverlay.style.display = 'none';
+        if (backdrop && !document.getElementById('svr-filter-overlay').classList.contains('open')) { backdrop.style.display = 'none'; }
+        if (splashScreen) { splashScreen.classList.remove('hide'); }
+    }, 400);
+    if (history.state && history.state.view === 'detail') { history.back(); }
 };
 
 
@@ -3202,7 +3610,20 @@ window.onpopstate = (e) => {
     const splashScreen = document.getElementById('detail-splash');
     const filterOverlay = document.getElementById('svr-filter-overlay');
 
+    // ---- Mobiel: detail floating sluit eerst (back = reverse anim to tile) ----
+    if (!isDesktopView() && window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) {
+        var destIsDetail = e.state && e.state.view === 'detail';
+        if (destIsDetail) {
+            // Forward nav into detail while float already open : keep open
+            return;
+        }
+        // Back from detail -> close floating with reverse anim to tile rect, silentHistory (popstate already handles history)
+        window.mobileDetailFloat.close({ silentHistory: true });
+        // Fall through to restore sheet state below (list/map branch)
+    }
+
     // ---- Mobiel: eerste back drukt het sheet terug op de balk ----
+
     // Alleen als er geen detail/filter/favorieten open is. Zo raakt een
     // gebruiker bij het sluiten van het sheet nooit onbedoeld de app uit.
     // Niet helemaal dichtklappen: de balk toont het aantal campings en moet
