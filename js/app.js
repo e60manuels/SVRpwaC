@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.120"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.135"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -694,47 +694,101 @@ function getCampingNameMatches(q) {
     const content = overlay.querySelector('#filter-container');
     const loading = overlay.querySelector('#filter-loading');
 
-    // Generic Swipe-to-Close Logic
+    // Generic Swipe-to-Close Logic - shared backdrop ONLY for filter/favorites (old desktop detail legacy)
+    // Floating detail sheet (mobile-detail-sheet) does NOT use backdrop.
+    function isAnyOverlayOpen() {
+        var fEl = document.getElementById('svr-filter-overlay');
+        var fvEl = document.getElementById('svr-favorites-overlay');
+        if (fEl && fEl.classList.contains('open')) return true;
+        if (fvEl && fvEl.classList.contains('open')) return true;
+        return false;
+    }
+    function hideSharedBackdropNow() {
+        var bd = document.getElementById('svr-filter-backdrop');
+        if (!bd) return;
+        try { bd.classList.remove('open'); } catch(e){}
+        bd.style.display = 'none';
+        bd.style.opacity = '';
+        bd.style.transform = '';
+        bd.style.pointerEvents = 'none';
+        setTimeout(function(){ try{ bd.style.pointerEvents=''; }catch(e){} }, 400);
+    }
+    function syncSharedBackdrop() {
+        var bd = document.getElementById('svr-filter-backdrop');
+        if (!bd) return;
+        if (!isAnyOverlayOpen()) {
+            hideSharedBackdropNow();
+        } else {
+            bd.style.display = 'block';
+            // Force reflow then add open for fade-in
+            try{ void bd.offsetWidth; }catch(e){}
+            bd.classList.add('open');
+        }
+    }
+    window.syncSharedBackdrop = syncSharedBackdrop;
+    window.hideSharedBackdropNow = hideSharedBackdropNow;
+    window.isAnyOverlayOpen = isAnyOverlayOpen;
+
     window.enableSwipeToClose = function(element, closeCallback, dragHandleSelector) {
         let startY = 0;
         let currentY = 0;
         let isDragging = false;
         const dragHandle = element.querySelector(dragHandleSelector || '.svr-overlay-header, .detail-header');
-
         if (!dragHandle) return;
+        if (dragHandle._swipeBoundEl === element) return; // already bound to this element
+        dragHandle._swipeBoundEl = element;
 
         dragHandle.addEventListener('touchstart', (e) => {
+            if (!e.touches || e.touches.length !== 1) return;
             startY = e.touches[0].clientY;
+            currentY = startY;
             isDragging = true;
-            element.style.transition = 'none'; // Disable transition for direct tracking
+            element.style.transition = 'none';
         }, {passive: true});
 
         dragHandle.addEventListener('touchmove', (e) => {
             if (!isDragging) return;
+            if (!e.touches || e.touches.length !== 1) return;
             currentY = e.touches[0].clientY;
             const deltaY = currentY - startY;
-
-            if (deltaY > 0) { // Only allow dragging downwards
-                e.preventDefault(); // Prevent scrolling
-                element.style.transform = `translateY(${deltaY}px)`;
+            if (deltaY > 0) {
+                if (e.cancelable) e.preventDefault();
+                element.style.transform = 'translateY('+deltaY+'px)';
             }
         }, {passive: false});
 
         dragHandle.addEventListener('touchend', (e) => {
             if (!isDragging) return;
             isDragging = false;
-            element.style.transition = 'transform 0.4s cubic-bezier(0.25, 0.1, 0.25, 1)'; // Restore transition
-            
             const deltaY = currentY - startY;
-            const threshold = 100; // Pixel threshold to close
-
+            const threshold = 80;
             if (deltaY > threshold) {
-                element.style.transform = 'translateY(100%)'; // Visual close immediately
-                setTimeout(() => {
-                    closeCallback(); // Trigger full cleanup after animation start
-                }, 10);
+                // HARD HIDE immediately - do not wait for history/popstate
+                try {
+                    element.style.transition = 'transform 0.32s cubic-bezier(0.25, 0.1, 0.25, 1)';
+                    element.style.transform = 'translateY(100%)';
+                } catch(err){}
+                // Remove open synchronously and hide backdrop now
+                setTimeout(function(){
+                    try { element.classList.remove('open'); } catch(err){}
+                    try { element.style.transition = ''; element.style.transform = ''; } catch(err){}
+                    // Kill shared backdrop immediately
+                    try {
+                        var bd = document.getElementById('svr-filter-backdrop');
+                        if (bd) {
+                            bd.classList.remove('open');
+                            bd.style.display = 'none';
+                            bd.style.opacity = '';
+                            bd.style.transform = '';
+                        }
+                    } catch(err){}
+                    if (window.syncSharedBackdrop) { try{ window.syncSharedBackdrop(); }catch(e){} }
+                    try { if (typeof closeCallback === 'function') closeCallback(); } catch(err){}
+                }, 40);
             } else {
-                element.style.transform = 'translateY(0)'; // Snap back
+                element.style.transition = 'transform 0.28s cubic-bezier(0.32,0.72,0,1)';
+                element.style.transform = 'translateY(0)';
+                setTimeout(function(){ try{ element.style.transition=''; element.style.transform=''; }catch(e){} }, 320);
             }
             startY = 0;
             currentY = 0;
@@ -745,36 +799,55 @@ window.hideFilterOverlay = function() {
     if (window.parent !== window) {
         window.parent.postMessage({ type: 'svr-nav', panel: 'filter', open: false }, '*');
     }
-    const isDesktop = isDesktopView();
-    const filterEl = document.getElementById('svr-filter-overlay');
-    const backdropEl = document.getElementById('svr-filter-backdrop');
-
+    var isDesktop = isDesktopView();
+    var filterEl = document.getElementById('svr-filter-overlay');
+    var backdrop = document.getElementById('svr-filter-backdrop');
+    if (!filterEl) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
+    try { filterEl.style.transition = ''; filterEl.style.transform = ''; } catch(e){}
+    filterEl.classList.remove('open');
     if (isDesktop) {
         closeRightPanel();
         filterEl.style.display = 'none';
-        filterEl.classList.remove('open');
-    } else {
-        filterEl.classList.remove('open');
-        backdropEl.classList.remove('open');
-        filterEl.style.transform = '';
-        setTimeout(() => {
-            if (!filterEl.classList.contains('open')) {
-                backdropEl.style.display = 'none';
-            }
-        }, 500);
     }
+    // Hard hide backdrop if no fav open
+    var favOpen = false;
+    try { var fvX=document.getElementById('svr-favorites-overlay'); favOpen = fvX && fvX.classList.contains('open'); } catch(e){}
+    if (!favOpen && backdrop) {
+        backdrop.classList.remove('open');
+        backdrop.style.display = 'none';
+        backdrop.style.opacity='';
+        backdrop.style.transform='';
+    }
+    if (window.syncSharedBackdrop) window.syncSharedBackdrop();
 };
 
     window.closeFilterOverlay = function() {
-        // Visueer eerst sluiten, daarna de history-entry opruimen. De
-        // popstate-tak die het overlay sluit komt er namelijk niet altijd:
-        // op mobiel kan het vroege return voor het sheet die overtreffen.
+        const st = history.state;
+        const hasHistory = st && (st.view === 'filters' || st.view === 'favorites' || st.view === 'detail');
+        // Visual hide immediately – no grey left behind
         window.hideFilterOverlay();
-        if (history.state && (history.state.view === 'filters' || history.state.view === 'detail')) {
+        // Flag that we are closing filter expecting to land on map, not on favorites (fixes old stacked history sessions)
+        window._closingFilter = true;
+        setTimeout(function(){ window._closingFilter = false; }, 1200);
+        if (hasHistory) {
             history.back();
         }
     };
-    backdrop.onclick = window.closeFilterOverlay;
+    backdrop.onclick = function(){
+        var fv=document.getElementById('svr-favorites-overlay');
+        var fl=document.getElementById('svr-filter-overlay');
+        if(fl && fl.classList.contains('open')){ window.closeFilterOverlay(); return; }
+        if(fv && fv.classList.contains('open')){ window.closeFavoritesOverlay(); return; }
+        if(window.mobileDetailFloat && window.mobileDetailFloat.isOpen()){
+            window.mobileDetailFloat.close({silentHistory:false}); return;
+        }
+        // Extra safety: ensure backdrop hidden on tap
+        try {
+            var bd2=document.getElementById('svr-filter-backdrop');
+            if(bd2){ bd2.classList.remove('open'); bd2.style.display='none'; bd2.style.opacity=''; bd2.style.transform=''; }
+        } catch(e){}
+        if(window.syncSharedBackdrop) window.syncSharedBackdrop();
+    };
 
     // Enable swipe for filter overlay
     window.enableSwipeToClose(overlay, window.closeFilterOverlay, '.svr-overlay-header');
@@ -851,10 +924,23 @@ window.hideFilterOverlay = function() {
             if (content.children.length === 0 && !window.isFetchingFilters) await fetchFilterData();
         } else {
             // Mobile: fullscreen overlay met backdrop
+            // If favorites open, hide it completely (visual + state) and replace history entry so back doesn't return to fav
+            var favOv = document.getElementById('svr-favorites-overlay');
+            var wasFavOpen = favOv && favOv.classList.contains('open');
+            if (wasFavOpen) {
+                try { favOv.classList.remove('open'); favOv.style.transform=''; favOv.style.transition=''; } catch(e){}
+            }
             backdrop.style.display = 'block';
             overlay.style.transform = '';
-            setTimeout(() => { overlay.classList.add('open'); backdrop.classList.add('open'); }, 10);
-            history.pushState({ view: 'filters' }, "");
+            // No async setTimeout – immediate open to avoid filter→fav race from pending timer
+            overlay.classList.add('open');
+            backdrop.classList.add('open');
+            var st2 = history.state;
+            if (wasFavOpen || (st2 && (st2.view === 'favorites' || st2.view === 'filters'))) {
+                history.replaceState({ view: 'filters' }, "");
+            } else {
+                history.pushState({ view: 'filters' }, "");
+            }
             if (content.children.length === 0 && !window.isFetchingFilters) await fetchFilterData();
         }
     };
@@ -2665,6 +2751,7 @@ window.hideFilterOverlay = function() {
         fullyRestoreTile();
         document.body.classList.remove('detail-sheet-open');
         isOpen=false; currentId=null; tileRect=null; tileCardRef=null;
+        if(window.syncSharedBackdrop) try{ window.syncSharedBackdrop(); }catch(e){}
     }
 
     function openFloating(objectId){
@@ -2905,6 +2992,10 @@ window.hideFilterOverlay = function() {
             fullyRestoreTile();
             document.body.classList.remove('detail-sheet-open');
             isOpen=false;
+            try{ var _bd=document.getElementById('svr-filter-backdrop'); if(_bd){ _bd.classList.remove('open'); _bd.style.display='none'; _bd.style.opacity=''; _bd.style.transform=''; } }catch(e){}
+            if(window.syncSharedBackdrop) try{ window.syncSharedBackdrop(); }catch(e){}
+            if(window.syncSharedBackdrop) try{ window.syncSharedBackdrop(); }catch(e){}
+            if(window.syncSharedBackdrop) try{ window.syncSharedBackdrop(); }catch(e){}
             try{ var anims=floatEl.getAnimations?floatEl.getAnimations():[]; anims.forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){}
             try{
                 if(typeof savedScrollPos==='number'){
@@ -3257,6 +3348,7 @@ window.toggleSVRFavorite = function(id) {
 window.showFavorites = function(withHistory = true) {
     const favOverlay = document.getElementById('svr-favorites-overlay');
     const backdrop = document.getElementById('svr-filter-backdrop');
+    const filterEl = document.getElementById('svr-filter-overlay');
     if (!favOverlay) return;
     const isDesktop = isDesktopView();
 
@@ -3266,12 +3358,33 @@ window.showFavorites = function(withHistory = true) {
         openRightPanel('favorites');
         favOverlay.classList.add('open');
     } else {
+        var wasFilterOpen = filterEl && filterEl.classList.contains('open');
+        if (wasFilterOpen) {
+            try { filterEl.classList.remove('open'); filterEl.style.transform=''; filterEl.style.transition=''; } catch(e){}
+        }
         backdrop.style.display = 'block';
         favOverlay.style.transform = '';
-        setTimeout(() => { favOverlay.classList.add('open'); backdrop.classList.add('open'); }, 10);
+        // No setTimeout race – open synchronously so second overlay replaceState cannot be undone by pending timer
+        favOverlay.classList.add('open');
+        backdrop.classList.add('open');
+        if (withHistory) {
+            var st = history.state;
+            if (wasFilterOpen || (st && (st.view === 'filters' || st.view === 'favorites'))) {
+                history.replaceState({ view: 'favorites' }, "");
+            } else {
+                history.pushState({ view: 'favorites' }, "");
+            }
+            return;
+        }
+        return;
     }
     if (withHistory) {
-        history.pushState({ view: 'favorites' }, "");
+        var st = history.state;
+        if (st && (st.view === 'filters' || st.view === 'favorites')) {
+            history.replaceState({ view: 'favorites' }, "");
+        } else {
+            history.pushState({ view: 'favorites' }, "");
+        }
     }
 };
 
@@ -3279,49 +3392,40 @@ window.hideFavoritesOverlay = function() {
     if (window.parent !== window) {
         window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: false }, '*');
     }
-    const isDesktop = isDesktopView();
-    const favOverlay = document.getElementById('svr-favorites-overlay');
-    const backdrop = document.getElementById('svr-filter-backdrop');
-    if (!favOverlay) return;
-
+    var isDesktop = isDesktopView();
+    var favOverlay = document.getElementById('svr-favorites-overlay');
+    var backdrop = document.getElementById('svr-filter-backdrop');
+    if (!favOverlay) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
+    try { favOverlay.style.transition = ''; favOverlay.style.transform = ''; } catch(e){}
+    favOverlay.classList.remove('open');
     if (isDesktop) {
         closeRightPanel();
         favOverlay.style.display = 'none';
-        favOverlay.classList.remove('open');
-    } else {
-        favOverlay.classList.remove('open');
-        backdrop.classList.remove('open');
-        favOverlay.style.transform = '';
-        setTimeout(() => {
-            if (!favOverlay.classList.contains('open')) {
-                // De backdrop wordt ook door de detail-/filteroverlay gebruikt:
-                // laat 'm staan als er ondertussen een andere overlay open is
-                // (bijv. detail dat direct uit een favorieten-tegel opent).
-                const detailEl = document.getElementById('detail-container');
-                const filterEl = document.getElementById('svr-filter-overlay');
-                if (!detailEl.classList.contains('open') && !filterEl.classList.contains('open')) {
-                    backdrop.style.display = 'none';
-                }
-            }
-        }, 500);
     }
+    var filtOpen = false;
+    try { var fX=document.getElementById('svr-filter-overlay'); filtOpen = fX && fX.classList.contains('open'); } catch(e){}
+    if (!filtOpen && backdrop) {
+        backdrop.classList.remove('open');
+        backdrop.style.display='none';
+        backdrop.style.opacity='';
+        backdrop.style.transform='';
+    }
+    if (window.syncSharedBackdrop) window.syncSharedBackdrop();
 };
 
 window.closeFavoritesOverlay = function() {
     const isDesktop = isDesktopView();
-    // Desktop: de KAART-knop pan-te de kaart naar een favoriet terwijl de
-    // favorieten-popup open bleef. Bij sluiten herstellen we het laatste
-    // zoekvenster zodat je teruggaat naar de laatst getoonde zoekopdracht.
     if (isDesktop && window.favoriteMapPanned) {
         window.favoriteMapPanned = false;
         if (window.lastMapBounds) {
             map.fitBounds(window.lastMapBounds, { padding: [50, 50] });
         }
     }
-    if (history.state && (history.state.view === 'favorites' || history.state.view === 'detail')) {
+    // Immediate visual hide
+    window.hideFavoritesOverlay();
+    const st = history.state;
+    if (st && (st.view === 'favorites' || st.view === 'detail')) {
         history.back();
-    } else {
-        window.hideFavoritesOverlay();
     }
 };
 
@@ -3329,13 +3433,20 @@ window.closeFavoritesOverlay = function() {
 // visueel gesloten — de favorites history-entry blijft staan, zodat sluiten van
 // de detailpagina (history.back) weer op de favorieten uitkomt.
 window.openFavoriteDetail = function(id) {
+    // On mobile, when opening detail from favorites, replace the favorites history entry with detail
+    // so back from detail goes to map, not back to favorites (which caused grey backdrop to reappear after detail swipe).
+    // Visual close happens immediately; history entry is replaced.
+    if (!isDesktopView() && history.state && history.state.view === 'favorites') {
+        try { history.replaceState({ view: 'detail', objectId: id, source: 'favorites' }, "", "#detail/"+id); } catch(e){}
+        window.hideFavoritesOverlay();
+        setTimeout(function(){ window.showSVRDetailPage(id, 'list'); }, 80);
+        return;
+    }
     window.hideFavoritesOverlay();
     const openDetail = () => window.showSVRDetailPage(id, 'list');
     if (isDesktopView()) {
         openDetail();
     } else {
-        // Mobiel: laat de favorites-sheet eerst wegzakken voordat de detail-sheet
-        // omhoog komt, zodat ze elkaar niet visueel bevechten.
         setTimeout(openDetail, 150);
     }
 };
@@ -3953,14 +4064,15 @@ window.onpopstate = (e) => {
             if (window.parent !== window) {
                 window.parent.postMessage({ type: 'svr-nav', panel: 'filter', open: true }, '*');
             }
-            // This is reached if we navigate FORWARD to filters (rare but possible via history)
+            // If we are navigating forward to filters, but favorites is currently open, close fav first (avoid stacking visuals)
+            var existingFav = document.getElementById('svr-favorites-overlay');
+            if (existingFav && existingFav.classList.contains('open')) {
+                try { existingFav.classList.remove('open'); existingFav.style.transform=''; existingFav.style.transition=''; } catch(e){}
+            }
             backdrop.style.display = 'block';
-            setTimeout(() => { 
-                filterOverlay.classList.add('open'); 
-                backdrop.classList.add('open'); 
-            }, 10);
+            filterOverlay.classList.add('open');
+            backdrop.classList.add('open');
         } else {
-            // For any other view, if the filters were open, hide them
             if (filterOverlay && filterOverlay.classList.contains('open')) {
                 window.hideFilterOverlay();
             }
@@ -3969,15 +4081,27 @@ window.onpopstate = (e) => {
         // Handle Favorites View
         const favOverlayPop = document.getElementById('svr-favorites-overlay');
         if (e.state.view === 'favorites') {
-            if (window.parent !== window) {
-                window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: true }, '*');
-            }
-            // This is reached if we navigate FORWARD to favorites (rare but possible via history)
-            backdrop.style.display = 'block';
-            setTimeout(() => {
+            // If we just closed filter and landed on an old stacked favorites entry, skip it and go to map
+            if (window._closingFilter) {
+                window._closingFilter = false;
+                try { if (favOverlayPop) { favOverlayPop.classList.remove('open'); favOverlayPop.style.transform=''; favOverlayPop.style.transition=''; } } catch(e){}
+                if (backdrop) { backdrop.classList.remove('open'); backdrop.style.display='none'; backdrop.style.opacity=''; backdrop.style.transform=''; }
+                if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+                // Go one more step back to map/list
+                setTimeout(function(){ try { history.back(); } catch(e){} }, 20);
+                // Don't re-open fav
+            } else {
+                if (window.parent !== window) {
+                    window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: true }, '*');
+                }
+                // Close any open filter overlay before opening fav
+                if (filterOverlay && filterOverlay.classList.contains('open')) {
+                    try { filterOverlay.classList.remove('open'); filterOverlay.style.transform=''; filterOverlay.style.transition=''; } catch(e){}
+                }
+                backdrop.style.display = 'block';
                 favOverlayPop.classList.add('open');
                 backdrop.classList.add('open');
-            }, 10);
+            }
         } else {
             // For any other view, if favorites were open, hide them
             if (favOverlayPop && favOverlayPop.classList.contains('open')) {
@@ -4015,19 +4139,20 @@ window.onpopstate = (e) => {
             }
             detailSheet.classList.remove('open');
             detailOverlay.classList.remove('open');
-            if (backdrop && !filterOverlay.classList.contains('open')) backdrop.classList.remove('open');
-            if (splashScreen) splashScreen.classList.add('hide'); // Hide splash instantly on state change
+            if (splashScreen) splashScreen.classList.add('hide');
 
-            setTimeout(() => {
+            // Backdrop cleanup via single helper (checks favorites, filter, floating detail too)
+            if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+            else {
+                // fallback minimal
+                setTimeout(function(){
+                    if (backdrop && !filterOverlay.classList.contains('open')) backdrop.style.display = 'none';
+                }, 400);
+            }
+            setTimeout(function(){
                 detailOverlay.style.display = 'none';
-                if (backdrop && !filterOverlay.classList.contains('open')) backdrop.style.display = 'none';
             }, 400);
 
-            // Terug op de kaart: zet het sheet terug in de stand van vóór de
-            // detailpagina (bv. 'half' met de geselecteerde camping). Dit
-            // gebeurt hier en niet in handleDetailBack, omdat de eerste
-            // back-druk hierboven anders als "sheet dicht" wordt
-            // geïnterpreteerd.
             if (window.mobileSheet) window.mobileSheet.restoreState();
         }
     } else {
@@ -4049,12 +4174,14 @@ window.onpopstate = (e) => {
 
         detailSheet.classList.remove('open');
         detailOverlay.classList.remove('open');
-        if (backdrop) backdrop.classList.remove('open');
+        if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+        else if (backdrop) backdrop.classList.remove('open');
         if (splashScreen) splashScreen.classList.add('hide'); // Hide splash instantly on fallback
 
-        setTimeout(() => {
+        setTimeout(function() {
             detailOverlay.style.display = 'none';
-            if (backdrop) backdrop.style.display = 'none';
+            if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+            else if (backdrop) backdrop.style.display = 'none';
         }, 400);
     }
 };
@@ -5316,7 +5443,7 @@ function buildCampingCard(obj, isFavFn) {
     const distDisplay = window.suppressDistance && currentUserLatLng
         ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
         : (obj.distM / 1000).toFixed(1);
-    return `<div class="camping-card" data-camping-id="${obj.id}">
+    return `<div class="camping-card" data-camping-id="${obj.id}"><span class="svr-top-caret" aria-hidden="true"></span>
             <div class="card-body">
                 <h3 class="camping-name-link" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;">${p.name}</h3>
                 <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</div>

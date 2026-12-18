@@ -1884,15 +1884,15 @@
 
     color: white; background: rgba(0,0,0,0.3);
 
-    width: 30px; height: 30px; border-radius: 50%;
+    width: 22px; height: 22px; border-radius: 50%;
 
-    font-size: 15px; font-weight: bold;
+    font-size: 11px; font-weight: bold;
 
 }
 
 #detail-container .swiper-button-prev:after, #detail-container .swiper-button-next:after {
 
-    font-size: 15px;
+    font-size: 11px;
 
 }
 
@@ -2462,12 +2462,13 @@
 
         gap: 10px;
 
-        padding: 0 12px 12px;
+        /* top 12px: active tile needs 10px for top yellow caret + 2px slack; non-active tiles get same space so halfHeight measurement stays equal */
+
+        padding: 12px 12px 12px;
 
         background: transparent;
 
         overflow-x: auto;
-
         overflow-y: hidden;
 
         scroll-snap-type: x mandatory;
@@ -2484,7 +2485,7 @@
 
 
 
-    body.sheet-half #sheet-list .camping-card {
+body.sheet-half #sheet-list .camping-card {
 
         flex: 0 0 calc(100vw - 24px);
 
@@ -2632,6 +2633,9 @@
 
         border-bottom: 11px solid transparent;
 
+        /* A+B low: dark keyline + soft shadow for exposure over yellow cluster markers */
+        filter: drop-shadow(0 0 0.9px #005B99) drop-shadow(0 1.5px 1.8px rgba(0,0,0,.32));
+
     }
 
     body.sheet-half #sheet-list .sheet-item-active::before {
@@ -2669,6 +2673,36 @@
         display: block;
 
     }
+
+
+
+    /* Top triangle: same look as side triangles, 22px base, 10px high, var(--svr-yellow), centered above tile; A+B low exposure */
+    body.sheet-half #sheet-list .camping-card .svr-top-caret {
+        display: none;
+        position: absolute;
+        left: 50%;
+        top: -10px;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+        z-index: 2;
+        border-left: 11px solid transparent;
+        border-right: 11px solid transparent;
+        border-bottom: 10px solid var(--svr-yellow);
+        transform: translateX(-50%);
+        filter: drop-shadow(0 0 0.9px #005B99) drop-shadow(0 1.5px 1.8px rgba(0,0,0,.32));
+    }
+    body.sheet-half #sheet-list .sheet-item-active .svr-top-caret {
+        display: block;
+    }
+    /* Hide top caret where side carets are hidden */
+    #favorites-container .camping-card .svr-top-caret,
+    body.detail-sheet-open #sheet-list .sheet-item-active .svr-top-caret,
+    body.sheet-peek #sheet-list .sheet-item-active .svr-top-caret {
+        display: none !important;
+    }
+
+
 
 
 
@@ -2951,6 +2985,8 @@
         max-width: 100% !important; box-sizing: border-box !important;
     }
     #mobile-detail-scroll .svr-detail-swiper { width: 100% !important; height: 240px; background: rgb(248, 248, 248); position: relative; touch-action: pan-y; overflow: hidden; margin-bottom: 20px; }
+    #mobile-detail-scroll .swiper-button-prev, #mobile-detail-scroll .swiper-button-next { color: white !important; background: rgba(0,0,0,0.3) !important; width: 22px !important; height: 22px !important; border-radius: 50% !important; }
+    #mobile-detail-scroll .swiper-button-prev:after, #mobile-detail-scroll .swiper-button-next:after { font-size: 11px !important; font-weight: bold !important; }
     /* Footer – fill bottom, no white space when scrolled full up (remove margin-bottom gap, add safe-area) */
     #mobile-detail-scroll .footer { background-color: #008AD3 !important; color: black !important; padding: 3rem 1.5rem calc(3rem + env(safe-area-inset-bottom, 0px)) !important; margin-top: 2rem !important; margin-bottom: 0 !important; min-height: auto; }
     #mobile-detail-scroll .footer .container { margin-bottom: 0 !important; padding-bottom: 0 !important; }
