@@ -210,10 +210,6 @@
             font-size: 18px; transition: transform 0.2s;
         }
         .map-stack-btn i { width: 20px; text-align: center; color: black !important; }
-        
-        /* Scroll-to-Top als onderdeel van de stack */
-        #scroll_top_btn { display: none; }
-        #scroll_top_btn.visible { display: flex; }
 
         .camping-card { background: white; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; display: flex; flex-direction: column; }
         .card-body { padding: 10px 12px; }

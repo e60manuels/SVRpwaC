@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.108"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.109"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1768,15 +1768,6 @@ window.hideFilterOverlay = function() {
         document.body.classList.toggle('sheet-half', snap === 'half');
         document.body.classList.toggle('sheet-vol', snap === 'vol');
 
-        // De knop 'naar boven' heeft alleen nut als de lijst echt openstaat.
-        // Bij het omlaag vegen vanuit 'half' of 'vol' moet hij dus meteen
-        // verdwijnen, ook al is de lijst nog ver naar beneden gescrolld.
-        if (!isDesktopView() && typeof window.jQuery === 'function') {
-            const topBtn = window.jQuery('#scroll_top_btn');
-            if (snap === 'vol') topBtn.toggle(!!(listEl && listEl.scrollTop > 300));
-            else topBtn.removeClass('visible').hide();
-        }
-
         if (!options.silent) {
             if (window.logDebug) logDebug('Sheet: ' + snap);
         }
@@ -2914,7 +2905,6 @@ function applyState(state) {
 
         // Reset button visibility
         $('#locateBtn').hide();
-        $('#scroll_top_btn').removeClass('visible').hide();
 
         if (window.mobileSheet) {
             if (state.view === 'list') {
@@ -2930,11 +2920,8 @@ function applyState(state) {
         case 'list':
             isListView = true;
             if (!isDesktop) {
-                // Sheet toont de lijst; de kaart blijft erboven staan
-                $('#scroll_top_btn').addClass('visible').show();
                 setTimeout(() => { if (map) map.invalidateSize(); }, 100);
             }
-            // Desktop: hide toggle button (will show on scroll)
             if (isDesktop) {
                 $('#toggleView').hide().removeClass('visible');
             }
@@ -2983,51 +2970,16 @@ function applyState(state) {
 }
 
 // --- SCROLL TO TOP LOGIC ---
+// Desktop: hide/show toggle (#toggleView) op scroll in de lijst.
 $('#list-container').on('scroll', function() {
-    const isDesktop = isDesktopView();
-    if (isListView || isDesktop) {
-        if ($(this).scrollTop() > 300) {
-            $('#scroll_top_btn').css('opacity', '1');
-            // Desktop: toon toggle knop als scroll-to-top
-            if (isDesktop) {
-                $('#toggleView').addClass('visible').show();
-                $('#toggleView i').attr('class', 'fas fa-chevron-up');
-            }
-        } else {
-            $('#scroll_top_btn').css('opacity', '0.5');
-            if (isDesktop) {
-                $('#toggleView').removeClass('visible').hide();
-            }
-        }
+    if (!isDesktopView()) return;
+    if ($(this).scrollTop() > 300) {
+        $('#toggleView').addClass('visible').show();
+        $('#toggleView i').attr('class', 'fas fa-chevron-up');
+    } else {
+        $('#toggleView').removeClass('visible').hide();
     }
 });
-
-$('#scroll_top_btn').on('click', function() {
-    if (!isDesktopView() && window.mobileSheet) {
-        // Mobiel: scrol de sheet-lijst terug naar boven
-        const sheetList = document.getElementById('sheet-list');
-        if (sheetList) sheetList.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-    }
-    $('#list-container').animate({ scrollTop: 0 }, 400);
-});
-
-// Mobiel: dezelfde scroll-naar-bovenknop bedienen vanaf de sheet-lijst.
-(function () {
-    const sheetList = document.getElementById('sheet-list');
-    if (!sheetList) return;
-    sheetList.addEventListener('scroll', function () {
-        if (isDesktopView()) return;
-        // Alleen in de volledig openstaande lijst heeft de knop nut: in de
-        // balk of de tussenstand is er niets om naar boven te scrollen.
-        const sheetOpen = window.mobileSheet && window.mobileSheet.getState() === 'vol';
-        if (sheetOpen && sheetList.scrollTop > 300) {
-            $('#scroll_top_btn').addClass('visible').show();
-        } else {
-            $('#scroll_top_btn').removeClass('visible').hide();
-        }
-    }, { passive: true });
-})();
 
 // Function to handle showing the detail page with context-aware positioning
 // source: 'map' (clicked from map marker) or 'list' (clicked from list card) or 'auto' (detect)
@@ -5104,7 +5056,7 @@ function positionHelpItems() {
         });
     }
     placeRight('help-item-menu', ['#menuBtn']);
-    placeRight('help-item-locate', isListView ? ['#scroll_top_btn', '#locateBtn'] : ['#locateBtn']);
+    placeRight('help-item-locate', ['#locateBtn']);
     placeRight('help-item-filter', ['#filterBtn']);
     // Sheet-chip: alleen in 'half' (daar veeg je zijwaarts tussen tegels).
     // Gecentreerd net boven de tegel, pijl naar beneden op de tegel.
