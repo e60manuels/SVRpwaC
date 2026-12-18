@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.115"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.117"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2453,10 +2453,21 @@ window.hideFilterOverlay = function() {
     function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
     function getTileCard(id){ var list=qs('sheet-list'); if(!list) return null; return list.querySelector('[data-camping-id="'+id+'"]')||null; }
     function measureRect(el){ if(!el) return null; var r=el.getBoundingClientRect(); if(!r||r.width<1) return null; return {top:r.top,left:r.left,width:r.width,height:r.height}; }
+    var DETAIL_FULL_PROTOTYPE = true;
     function computeHalf(){
-        var vh=window.innerHeight; var h=Math.round(vh*0.58); var minH=260; var maxH=Math.max(minH, vh-88-48);
-        if(h<minH) h=minH; if(h>maxH) h=maxH;
-        document.documentElement.style.setProperty('--detail-half-h', h+'px'); return h;
+        var vh=window.innerHeight||800;
+        if(!DETAIL_FULL_PROTOTYPE){
+            var h=Math.round(vh*0.58); var minH=260; var maxH=Math.max(minH, vh-88-48);
+            if(h<minH) h=minH; if(h>maxH) h=maxH;
+            document.documentElement.style.setProperty('--detail-half-h', h+'px'); return h;
+        }
+        var hdrH=0, safe=0;
+        try{ var hdrEl=document.querySelector('.svr-header'); if(hdrEl) hdrH=hdrEl.getBoundingClientRect().height||0; }catch(e){}
+        if(!hdrH) hdrH=60;
+        try{ safe=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom'))||0; }catch(e){}
+        var full=vh - hdrH - 8 - 12 - safe;
+        if(full<260) full=260;
+        document.documentElement.style.setProperty('--detail-half-h', Math.round(full)+'px'); return Math.round(full);
     }
     function cancelAnim(){ animGen++; if(activeAnim){try{activeAnim.cancel();}catch(e){} activeAnim=null;} }
     function getTileRadius(){ var sample=document.querySelector('#sheet-list .camping-card'); if(sample){ var br=getComputedStyle(sample).borderRadius; if(br&&br!=='0px') return br.split(' ')[0]; } return '12px'; }
