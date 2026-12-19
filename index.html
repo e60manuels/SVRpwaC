@@ -40,8 +40,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.174" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.174" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.175" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.175" />
 </head>
 <body>
 
@@ -67,15 +67,19 @@
         </div>
         <div class="help-item" id="help-item-menu">
             <div class="help-text">Bekijk de SVR website</div>
-            <div class="help-arrow arrow-right"></div>
+            <div class="help-arrow arrow-down-right"></div>
         </div>
         <div class="help-item" id="help-item-locate">
             <div class="help-text" id="dynamic-help-text">Toon jouw huidige locatie</div>
-            <div class="help-arrow arrow-right"></div>
+            <div class="help-arrow arrow-down-right"></div>
         </div>
         <div class="help-item" id="help-item-filter">
             <div class="help-text">Filter op landen en faciliteiten</div>
-            <div class="help-arrow arrow-right"></div>
+            <div class="help-arrow arrow-down-right"></div>
+        </div>
+        <div class="help-item" id="help-item-sheet-up" style="flex-direction: column; align-items: center;">
+            <div class="help-text">Veeg omhoog voor details</div>
+            <div class="help-arrow arrow-down"></div>
         </div>
         <div class="help-item" id="help-item-sheet" style="flex-direction: column; align-items: center;">
             <div class="help-text">Veeg zijwaarts voor de volgende camping</div>
@@ -196,9 +200,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.174"></script>
-    <script src="js/app.js?v=1.7.174"></script>
-    <script src="js/pwa_install.js?v=1.7.174"></script>
+<script src="js/config.js?v=1.7.175"></script>
+    <script src="js/app.js?v=1.7.175"></script>
+    <script src="js/pwa_install.js?v=1.7.175"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {

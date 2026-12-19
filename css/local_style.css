@@ -376,6 +376,15 @@
 
         .arrow-down { border-top: 8px solid white; border-left: 6px solid transparent; border-right: 6px solid transparent; margin-top: 4px; }
 
+        .arrow-down-right {
+            border-left: 10px solid white;
+            border-top: 6px solid transparent;
+            border-bottom: 0 solid transparent;
+            margin-left: 8px;
+            transform: rotate(32deg) translateY(2px);
+            transform-origin: left center;
+        }
+
 
 
         /* Verberg scroll-help standaard, toon alleen in lijst-modus */

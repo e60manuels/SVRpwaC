@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.174"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.175"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1748,7 +1748,7 @@ window.hideFilterOverlay = function() {
     // lijst is een dimming nuttig, want dan is de lijst het scherm.
     const BACKDROP_SNAPS = ['vol'];
 
-    // Marker-tap slide-only state (v1.7.174): scroll-snap conflict avoidance + hint suppression
+    // Marker-tap slide-only state (v1.7.175): scroll-snap conflict avoidance + hint suppression
     let markerSlideRaf = 0, markerSlideToken = 0, markerSlidePrevSnap = '', markerSlideActive = false;
     let suppressNextHint = false, pendingMarkerSlideCard = null, pendingMarkerSlideFromTap = false;
     let markerSlideExpectSettle = false, markerSlideSuppressTimer = 0;
@@ -6569,40 +6569,50 @@ function positionHelpItems() {
         }
         return true;
     });
-    // Actieknoppen: bubbel links van de knop, verticaal gecentreerd.
-    function placeRight(id, selectors) {
+    // Actieknoppen: bubbel links van de knop, diagonaal omlaag wijzend.
+    // Grotere offsets voor alle 3 (overlap met sheet-chips voorkomen op 360px).
+    function placeRight(id, selectors, extraOffset) {
         place(id, function (el) {
             let r = null;
             for (let i = 0; i < selectors.length && !r; i++) r = rectOf(selectors[i]);
             if (!r) return false;
-            el.style.right = (vw - r.left + 14) + 'px';
+            const gap = 28 + (extraOffset || 0);
+            el.style.right = (vw - r.left + gap) + 'px';
             el.style.left = 'auto';
-            el.style.top = (r.top + r.height / 2) + 'px';
+            el.style.top = (r.top + r.height / 2 - 4) + 'px';
             el.style.bottom = 'auto';
             el.style.transform = 'translateY(-50%)';
             return true;
         });
     }
-    placeRight('help-item-menu', ['#menuBtn']);
-    placeRight('help-item-locate', ['#locateBtn']);
-    placeRight('help-item-filter', ['#filterBtn']);
-    // Sheet-chip: alleen in 'half' (daar veeg je zijwaarts tussen tegels).
-    // Gecentreerd net boven de tegel, pijl naar beneden op de tegel.
-    place('help-item-sheet', function (el) {
-        if (isDesktopView()) return false;
-        if (!window.mobileSheet || window.mobileSheet.getState() !== 'half') return false;
-        const tile = rectOf('#sheet-list .sheet-item-active') || rectOf('#sheet-list .camping-card');
-        if (!tile) return false;
-        const w = el.offsetWidth;
-        const cx = tile.left + tile.width / 2;
-        el.style.left = Math.max(8, Math.min(vw - w - 8, cx - w / 2)) + 'px';
-        el.style.right = 'auto';
-        el.style.bottom = 'auto';
-        el.style.top = (tile.top - 6 - el.offsetHeight) + 'px';
-        const arrow = el.querySelector('.help-arrow');
-        if (arrow) arrow.style.marginLeft = '';
-        return true;
-    });
+    placeRight('help-item-menu', ['#menuBtn'], 0);
+    placeRight('help-item-locate', ['#locateBtn'], 6);
+    placeRight('help-item-filter', ['#filterBtn'], 12);
+    // Sheet-chips: alleen in 'half'. Twee gestapelde bubbles boven de actieve tegel.
+    // - sheet-up: direct boven tile, pijl wijst precies op de gele top-caret (-10px boven tile)
+    // - sheet: hoger, pijl landt binnen de tegel (onder top-caret) om zijwaarts vegen uit te leggen
+    function placeSheetChip(id, verticalGapAboveTile) {
+        place(id, function (el) {
+            if (isDesktopView()) return false;
+            if (!window.mobileSheet || window.mobileSheet.getState() !== 'half') return false;
+            const tile = rectOf('#sheet-list .sheet-item-active') || rectOf('#sheet-list .camping-card');
+            if (!tile) return false;
+            const w = el.offsetWidth;
+            const cx = tile.left + tile.width / 2;
+            el.style.left = Math.max(8, Math.min(vw - w - 8, cx - w / 2)) + 'px';
+            el.style.right = 'auto';
+            el.style.bottom = 'auto';
+            el.style.top = (tile.top - verticalGapAboveTile - el.offsetHeight) + 'px';
+            el.style.transform = '';
+            const arrow = el.querySelector('.help-arrow');
+            if (arrow) arrow.style.marginLeft = '';
+            return true;
+        });
+    }
+    // Up-chip 8px boven tile + arrow 8px + 2px slack -> tip at tile.top -5 (midden top-caret 10px hoog)
+    placeSheetChip('help-item-sheet-up', 14);
+    // Sideways-chip hoger: 56px + hoogte -> tip landt op tile.top + ~10 binnen tile, onder top-caret, geen overlap met filter-help
+    placeSheetChip('help-item-sheet', 64);
 }
 
 window.showHelp = function() {

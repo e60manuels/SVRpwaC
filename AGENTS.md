@@ -12,7 +12,11 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
-## Status (bijgewerkt t/m v1.7.174 marker-tap slide distance-aware + nudge fix + logging)
+## Status (bijgewerkt t/m v1.7.175 help-overlay right-stack diagonal + top-caret chip)
+
+- v1.7.175 help-overlay right-stack diagonal + top-caret chip (branch detail-sheet):
+  Bug: filter-info chip overlapped door "Veeg zijwaarts" chip; zijwaarts-chip wees op gele top-driehoek; up-chip voor top-driehoek ontbrak.
+  Fix: `css/local_style.css` nieuwe `.arrow-down-right` (white 10px, rot 32deg diagonal ↘), `index.html` alle 3 right-chips `arrow-right` -> `arrow-down-right` + nieuwe `help-item-sheet-up` ("Veeg omhoog voor details" ↓). `js/app.js positionHelpItems()` `placeRight` gap 14 -> 28 + per-id extra (menu 28, locate 34, filter 40) zodat op 360px geen overlap met gecentreerde sheet-chips, `top = center-4` zodat ↘ naar knop wijst diagonaal omlaag. Nieuwe `placeSheetChip(id, gap)` met `verticalGapAboveTile`: sheet-up 14px boven tile -> pijl-tip midden top-caret (-10..0), sheet-sideways 64px boven tile -> tip binnen tile +10 onder top-caret, duidelijk side-swipe uitleg. Beide alleen in `half`, flex column, clamp x.
 
 - v1.7.174 marker-tap slide remaining nudge fix + distance-aware (branch detail-sheet):
   Issue1 root cause (from [markerSlide] log): `markerTapSlideToCard` finished -> cleared `suppressNextHint` immediately via `clearMarkerSlideFlags()`. Restoring `scroll-snap-type` from `none` to `mandatory` triggers `scroll` -> debounced `onCarouselSettled` 140ms later. That settle called `scheduleCarouselHint()` after suppression already cleared, so hint scheduled 750ms later and played.
