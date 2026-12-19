@@ -38,8 +38,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.141" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.141" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.147" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.147" />
 </head>
 <body>
 
@@ -124,10 +124,22 @@
         </div>
     </div>
 
-    <div id="mobile-detail-sheet" aria-hidden="true">
-        <div class="mds-header" id="mobile-detail-sheet-header"></div>
-        <div class="mobile-detail-scroll" id="mobile-detail-scroll"></div>
-        <div class="mds-footer" id="mobile-detail-sheet-footer"></div>
+    <div id="mobile-detail-sheet" class="mobile-float-sheet" aria-hidden="true">
+        <div class="mfs-header mds-header" id="mobile-detail-sheet-header"></div>
+        <div class="mobile-detail-scroll mfs-scroll" id="mobile-detail-scroll"></div>
+        <div class="mfs-footer mds-footer" id="mobile-detail-sheet-footer"></div>
+    </div>
+
+    <!-- Favorites mobile floating sheet – footer = 2 buttons like tile actions: Wis favorieten | SLUITEN -->
+    <div id="mobile-favorites-sheet" class="mobile-float-sheet" aria-hidden="true">
+        <div class="mfs-header" id="mobile-favorites-sheet-header"></div>
+        <div class="mfs-scroll mobile-favorites-scroll" id="mobile-favorites-scroll"></div>
+        <div class="mfs-footer" id="mobile-favorites-sheet-footer">
+            <div class="camping-actions" style="margin:0;border-top:none;">
+                <a href="#" id="mobile-fav-clear-btn" class="action-btn" style="color:#c0392b;" onclick="window.clearFavorites(); return false;"><i class="fa-solid fa-trash"></i> Wis favorieten</a>
+                <a href="#" class="action-btn btn-sluiten" onclick="window.mobileFavoritesFloat&&window.mobileFavoritesFloat.close({silentHistory:false}); return false;"><i class="fa-solid fa-xmark"></i> SLUITEN</a>
+            </div>
+        </div>
     </div>
 
     <div id="detail-container" class="detail-overlay">
@@ -169,9 +181,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.141"></script>
-    <script src="js/app.js?v=1.7.141"></script>
-    <script src="js/pwa_install.js?v=1.7.141"></script>
+<script src="js/config.js?v=1.7.147"></script>
+    <script src="js/app.js?v=1.7.147"></script>
+    <script src="js/pwa_install.js?v=1.7.147"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {

@@ -2835,7 +2835,8 @@ body.sheet-half #sheet-list .camping-card {
     }
 
     :root { --detail-full-h: 58vh; }
-    #mobile-detail-sheet {
+    /* ----- Shared floating sheet pattern (detail + favorites, later filter) ----- */
+    .mobile-float-sheet {
         display: flex;
         flex-direction: column;
         position: fixed;
@@ -2858,11 +2859,63 @@ body.sheet-half #sheet-list .camping-card {
         touch-action: none;
         visibility: hidden;
     }
-    body.sheet-half #mobile-detail-sheet {
+    /* Keep detail sheet above if both somehow open (detail 2110, default 2100) */
+    #mobile-detail-sheet.mobile-float-sheet { z-index: 2110; }
+    #mobile-favorites-sheet.mobile-float-sheet { z-index: 2105; }
+    body.sheet-half .mobile-float-sheet {
         box-shadow: 0 8px 24px rgba(0,0,0,0.20), 0 2px 8px rgba(0,0,0,0.12);
     }
-    #mobile-detail-sheet.is-open { visibility: visible; transform: translateY(0); }
-    #mobile-detail-sheet.is-dragging { transition: none !important; }
+    .mobile-float-sheet.is-open { visibility: visible; transform: translateY(0); }
+    .mobile-float-sheet.is-dragging { transition: none !important; }
+
+    .mobile-float-sheet .mfs-header {
+        flex: 0 0 auto;
+        background: #FFF4CC;
+        padding: 0;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        border-bottom: 1px solid rgba(0,0,0,.06);
+    }
+    .mobile-float-sheet .mfs-header:active { cursor: grabbing; }
+    .mobile-float-sheet .mfs-drag-handle {
+        width: 36px; height: 4px; background: rgba(0,0,0,.2);
+        border-radius: 2px; margin: 6px auto 4px;
+    }
+    .mobile-float-sheet .mfs-header-row {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; padding: 6px 12px 10px;
+    }
+    .mobile-float-sheet .mfs-h-title {
+        font-family: Befalow, sans-serif; font-size: 20px; font-weight: 400;
+        color: var(--svr-blue); margin: 0; flex: 1;
+    }
+    .mobile-float-sheet .mfs-close {
+        flex: 0 0 auto; background: transparent; border: none;
+        font-size: 18px; width: 32px; height: 32px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        color: var(--svr-blue); cursor: pointer;
+    }
+    .mobile-float-sheet .mfs-scroll {
+        flex: 1 1 auto; min-height: 0;
+        overflow-y: auto; overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 0;
+        background: #fff;
+        touch-action: pan-y;
+    }
+    .mobile-float-sheet .mfs-footer {
+        flex: 0 0 auto; background: #fff;
+        border-top: 1px solid #eee;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* Back-compat: old ids still work */
+    #mobile-detail-sheet {
+        /* inherits from .mobile-float-sheet; keep only historical overrides if needed */
+    }
 
     /* Header = tile header, fixed top, drag-area */
     #mobile-detail-sheet-header {
@@ -2875,8 +2928,11 @@ body.sheet-half #sheet-list .camping-card {
         -webkit-user-select: none;
         border-bottom: 1px solid rgba(0,0,0,.06);
     }
+    /* Detail header legacy selectors – keep + alias via .mobile-float-sheet .mfs-* */
     #mobile-detail-sheet-header:active { cursor: grabbing; }
-    #mobile-detail-sheet-header .mds-drag-handle {
+    #mobile-detail-sheet-header .mds-drag-handle,
+    #mobile-detail-sheet-header .mfs-drag-handle,
+    .mobile-float-sheet .mfs-drag-handle {
         width: 36px; height: 4px; background: rgba(0,0,0,.2);
         border-radius: 2px; margin: 6px auto 4px;
     }
@@ -2889,21 +2945,66 @@ body.sheet-half #sheet-list .camping-card {
         padding: 4px 6px; color: #005B99; cursor: pointer;
     }
     #mobile-detail-sheet-header .mds-h-text { flex: 1 1 auto; min-width: 0; }
-    /* Mirror tile styling: same fonts/colors as .camping-card .card-body */
-    #mobile-detail-sheet-header .mds-h-name {
+    #mobile-detail-sheet-header .mds-h-name,
+    #mobile-detail-sheet-header .mfs-h-name {
         font-family: Befalow, sans-serif; font-size: 25px; font-weight: 400;
         color: var(--svr-blue); line-height: 1.2; word-break: break-word;
         margin: 0 0 2px 0;
     }
-    #mobile-detail-sheet-header .mds-h-city {
+    #mobile-detail-sheet-header .mds-h-city,
+    #mobile-detail-sheet-header .mfs-h-city {
         font-size: 13px; color: var(--svr-green); font-weight: 500;
         margin-bottom: 2px;
     }
-    #mobile-detail-sheet-header .mds-h-city i { color: var(--svr-green); }
-    #mobile-detail-sheet-header .mds-h-dist {
+    #mobile-detail-sheet-header .mds-h-city i,
+    #mobile-detail-sheet-header .mfs-h-city i { color: var(--svr-green); }
+    #mobile-detail-sheet-header .mds-h-dist,
+    #mobile-detail-sheet-header .mfs-h-dist {
         font-size: 13px; color: var(--svr-red); font-weight: 500;
     }
-    #mobile-detail-sheet-header .mds-h-dist i { color: var(--svr-red); }
+    #mobile-detail-sheet-header .mds-h-dist i,
+    #mobile-detail-sheet-header .mfs-h-dist i { color: var(--svr-red); }
+
+    /* Favorites sheet header uses shared .mfs-header-row + .mfs-h-title */
+    #mobile-favorites-sheet-header .mfs-header-row { padding: 8px 12px 10px; }
+    #mobile-favorites-scroll { background: #f0f0f0; padding: 0; }
+    #mobile-favorites-scroll #favorites-container {
+        /* inner container */ background: transparent;
+    }
+    #mobile-favorites-scroll #mobile-fav-list { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    #mobile-favorites-scroll .fav-empty { padding: 22px 16px; text-align: center; color: #666; font-size: 14px; }
+    /* Footer: match old desktop svr-overlay-footer but inside floating sheet – same as detail tile footer */
+    #mobile-favorites-sheet-footer {
+        flex: 0 0 auto;
+        background: #fff;
+        border-top: 1px solid #eee;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    #mobile-favorites-sheet-footer .camping-actions {
+        display: flex; margin: 0; border-top: none; background: #fff;
+    }
+    #mobile-favorites-sheet-footer .action-btn {
+        flex: 1 1 0; display: flex; align-items: center; justify-content: center;
+        gap: 6px; padding: 12px 4px; font-size: 13px; font-weight: 600;
+        text-decoration: none; color: #005B99; background: #fff; border: none;
+        border-right: 1px solid #eee;
+    }
+    #mobile-favorites-sheet-footer .action-btn:last-child { border-right: none; }
+    #mobile-favorites-sheet-footer #mobile-fav-clear-btn { color: #c0392b; }
+    #mobile-favorites-sheet-footer .btn-sluiten { color: var(--svr-blue) !important; }
+    #mobile-favorites-sheet-footer .btn-sluiten i { color: var(--svr-blue) !important; }
+    /* Reuse yellow tile style for both old and new favorites containers */
+    #favorites-container .camping-card,
+    #mobile-fav-list .camping-card {
+        background: #FFF4CC;
+        outline: 2px solid var(--svr-yellow);
+        outline-offset: -2px;
+        border-radius: 12px;
+    }
+    #favorites-container .camping-card::before,
+    #favorites-container .camping-card::after,
+    #mobile-fav-list .camping-card::before,
+    #mobile-fav-list .camping-card::after { display: none !important; content: none !important; }
 
     /* Footer = tile actions, fixed bottom */
     #mobile-detail-sheet-footer {
@@ -3060,16 +3161,6 @@ body.sheet-half #sheet-list .camping-card {
     #sheet-list .camping-card.detail-growing .card-body,
     #sheet-list .camping-card.detail-growing .camping-actions { opacity: 0; transition: opacity .18s ease-out; }
 
-    /* Favorites overlay tiles: same look as active tile on main page (#sheet-list .sheet-item-active):
-       yellow background #FFF4CC and yellow border (var(--svr-yellow)), NO carousel triangles.
-       Reuse existing custom properties, no duplicate magic values. */
-    #favorites-container .camping-card {
-        background: #FFF4CC;
-        outline: 2px solid var(--svr-yellow);
-        outline-offset: -2px;
-        border-radius: 12px;
-    }
-    #favorites-container .camping-card::before,
-    #favorites-container .camping-card::after { display: none !important; content: none !important; }
+    /* Legacy: #favorites-container rules already declared above with #mobile-fav-list alias */
 }
 

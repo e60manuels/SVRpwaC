@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.141"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.147"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -478,6 +478,13 @@ function getCampingNameMatches(q) {
                 border-top-left-radius: 12px; border-top-right-radius: 12px; box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
             }
             #svr-filter-overlay.open, #svr-favorites-overlay.open { transform: translateY(0); }
+            /* On mobile the OLD favorites overlay is hidden – we use #mobile-favorites-sheet (.mobile-float-sheet) instead */
+            #svr-favorites-overlay { visibility: hidden; }
+            #svr-favorites-overlay.open { visibility: visible; }
+            @media (max-width: 1023px), (orientation: portrait) {
+              /* When new float is active, old fav overlay stays hidden to avoid double backdrop */
+              body.fav-float-active #svr-favorites-overlay { display: none !important; }
+            }
             .svr-overlay-header { 
                 background-color: #f0f0f0; 
                 padding: 8px 15px 12px 15px; 
@@ -694,12 +701,16 @@ function getCampingNameMatches(q) {
     const content = overlay.querySelector('#filter-container');
     const loading = overlay.querySelector('#filter-loading');
 
-    // Generic Swipe-to-Close Logic - shared backdrop ONLY for filter/favorites (old desktop detail legacy)
-    // Floating detail sheet (mobile-detail-sheet) does NOT use backdrop.
+    // Generic Swipe-to-Close Logic - shared backdrop ONLY for filter (favorites now floating, no backdrop on mobile)
+    // Floating sheets (mobile-detail-sheet, mobile-favorites-sheet) do NOT use backdrop.
     function isAnyOverlayOpen() {
         var fEl = document.getElementById('svr-filter-overlay');
         var fvEl = document.getElementById('svr-favorites-overlay');
         if (fEl && fEl.classList.contains('open')) return true;
+        // On mobile favorites uses float: old overlay not considered open for backdrop
+        if (!isDesktopView()) {
+            if (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen()) return false;
+        }
         if (fvEl && fvEl.classList.contains('open')) return true;
         return false;
     }
@@ -837,7 +848,12 @@ window.hideFilterOverlay = function() {
         var fv=document.getElementById('svr-favorites-overlay');
         var fl=document.getElementById('svr-filter-overlay');
         if(fl && fl.classList.contains('open')){ window.closeFilterOverlay(); return; }
+        // Old favorites overlay (desktop + legacy mobile fallback)
         if(fv && fv.classList.contains('open')){ window.closeFavoritesOverlay(); return; }
+        // New mobile floating sheets – backdrop should normally be hidden, but handle if tapped
+        if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen()){
+            window.mobileFavoritesFloat.close({silentHistory:false}); return;
+        }
         if(window.mobileDetailFloat && window.mobileDetailFloat.isOpen()){
             window.mobileDetailFloat.close({silentHistory:false}); return;
         }
@@ -2672,6 +2688,198 @@ window.hideFilterOverlay = function() {
 })();
 
 
+// [SECTION: MOBILE_FLOAT_SHARED] reusable helpers for detail/fav/filter floating sheets (mobile)
+(function(){
+    if(window.SVR_FLOAT_SHARED_READY) return;
+    window.SVR_FLOAT_SHARED_READY = true;
+    function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
+    function computeFloatHeight(){
+        var vh=window.innerHeight||800; var hdrH=0,safe=0;
+        try{ var hdrEl=document.querySelector('.svr-header'); if(hdrEl) hdrH=hdrEl.getBoundingClientRect().height||0; }catch(e){}
+        if(!hdrH) hdrH=60;
+        try{ safe=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom'))||0; }catch(e){}
+        var full=vh - hdrH - 8 - 12 - safe; if(full<260) full=260;
+        document.documentElement.style.setProperty('--detail-half-h', Math.round(full)+'px');
+        try{ document.documentElement.style.setProperty('--detail-full-h', Math.round(full)+'px'); }catch(e){}
+        return Math.round(full);
+    }
+    function escDiv(s){ var d=document.createElement('div'); d.textContent=String(s||''); return d.innerHTML; }
+    // backdrop-less: from task – no grey, no click-to-close via backdrop
+    function syncBackdropNoop(){ /* favorites float intentionally has NO backdrop */ }
+    window.SVR_FLOAT_SHARED = {
+        computeHeight: computeFloatHeight,
+        escDiv: escDiv,
+        isDesktop: isDesktop,
+        // openAnim/closeAnim: same WAAPI style as detail sheet (transform+opacity only)
+        openAnim: function(el, onDone){
+            var anim=null;
+            try{
+                anim=el.animate([{transform:'translateY(24px)', opacity:0},{transform:'translateY(0px)', opacity:1}],{duration:320,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'both'});
+            }catch(e){ anim=null; }
+            if(anim && anim.finished) anim.finished.then(function(){ try{el.style.transform=''; el.style.opacity='';}catch(e){} if(onDone) onDone(); }).catch(function(){ if(onDone) onDone(); });
+            else { if(onDone) setTimeout(onDone, 320); }
+        },
+        closeAnim: function(el, onDone){
+            var anim=null;
+            try{
+                anim=el.animate([{transform:'translateY(0px)', opacity:1},{transform:'translateY(32px)', opacity:0}],{duration:280,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'forwards'});
+            }catch(e){ anim=null; }
+            if(anim && anim.finished) anim.finished.then(function(){ if(onDone) onDone(); }).catch(function(){ if(onDone) onDone(); });
+            else { setTimeout(function(){ if(onDone) onDone(); }, 30); }
+            return anim;
+        }
+    };
+})();
+
+// [SECTION: MOBILE_FAVORITES_FLOAT] mobile floating sheet reusing MOBILE_FLOAT_SHARED
+(function(){
+    if(window.SVR_FAV_FLOAT_READY) return;
+    window.SVR_FAV_FLOAT_READY = true;
+    function qs(id){return document.getElementById(id);}
+    var floatEl=null, scrollEl=null, headerEl=null;
+    var isOpen=false, activeAnim=null, animGen=0;
+    var pointerId=null, startY=0, currentDY=0, dragFrame=0, velSamples=[], dragActive=false;
+
+    function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
+    function ensureEls(){
+        floatEl=qs('mobile-favorites-sheet');
+        if(floatEl){ scrollEl=qs('mobile-favorites-scroll')||floatEl.querySelector('.mfs-scroll'); headerEl=qs('mobile-favorites-sheet-header')||floatEl.querySelector('.mfs-header');
+            if(!scrollEl){ scrollEl=document.createElement('div'); scrollEl.id='mobile-favorites-scroll'; scrollEl.className='mfs-scroll mobile-favorites-scroll'; floatEl.appendChild(scrollEl); }
+            if(!headerEl){ headerEl=document.createElement('div'); headerEl.id='mobile-favorites-sheet-header'; headerEl.className='mfs-header'; floatEl.insertBefore(headerEl, floatEl.firstChild); }
+            return true;
+        }
+        return false;
+    }
+    function cancelAnim(){ animGen++; if(activeAnim){try{activeAnim.cancel();}catch(e){} activeAnim=null;} }
+    function clearFloatStyles(){ if(!floatEl) return; try{ floatEl.getAnimations&&floatEl.getAnimations().forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){} floatEl.style.removeProperty('transform'); floatEl.style.removeProperty('opacity'); floatEl.style.removeProperty('will-change'); floatEl.classList.remove('is-dragging'); }
+    function computeHeight(){ return window.SVR_FLOAT_SHARED ? window.SVR_FLOAT_SHARED.computeHeight() : 400; }
+    function escDiv(s){ var d=document.createElement('div'); d.textContent=String(s||''); return d.innerHTML; }
+
+    function renderHeader(){
+        if(!headerEl) return;
+        headerEl.innerHTML='<div class="mfs-drag-handle" aria-hidden="true"></div><div class="mfs-header-row"><h3 class="mfs-h-title" style="display:inline-flex;align-items:baseline;gap:6px;">Favorieten <i class="fa-solid fa-heart" style="color:#c0392b;font-size:14px;line-height:1;"></i></h3></div>';
+    }
+
+    function renderBody(){
+        if(!scrollEl) return;
+        var favs=[]; try{ favs=typeof getFavoriteIds==='function'?getFavoriteIds():[]; }catch(e){}
+        var campings=(window.staticCampsites||[]).filter(function(c){ return favs.indexOf(c.id)>=0; });
+        if(campings.length===0){
+            scrollEl.innerHTML='<div class="fav-empty">Nog geen favorieten. Tik op het hartje <i class="fa-regular fa-heart" style="color:#c0392b;"></i> "Favoriet" in een camping om favoriet te maken.</div>';
+            return;
+        }
+        var html=campings.map(function(c){
+            var g=c.geometry?c.geometry.coordinates:null; var lat=g?g[1]:null; var lng=g?g[0]:null;
+            var name=c.properties?(c.properties.name||'Onbekende camping'):'Onbekende camping';
+            var city=c.properties?(c.properties.city||''):'';
+            var safeName=''; try{ safeName=btoa(unescape(encodeURIComponent(name))); }catch(e){}
+            return '<div class="camping-card" data-camping-id="'+escDiv(c.id)+'"><div class="card-body"><h3 class="camping-name-link" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;">'+escDiv(name)+'</h3><div class="card-location"><i class="fa-solid fa-map-pin"></i> '+escDiv(city)+'</div></div><div class="camping-actions"><a href="#" class="action-btn btn-kaart" onclick="window.openFavoriteMap('+lat+','+lng+', \''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-map"></i> KAART</a><a href="#" class="action-btn btn-route" onclick="window.openNavHelper('+lat+', '+lng+', \''+escDiv(safeName)+'\'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a><a href="#" class="action-btn btn-info" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a></div></div>';
+        }).join('');
+        scrollEl.innerHTML='<div id="mobile-fav-list">'+html+'</div>';
+        try{ scrollEl.scrollTop=0; }catch(e){}
+    }
+
+    function openFloating(){
+        if(isDesktop()) return false;
+        if(!ensureEls()) return false;
+        if(isOpen){ renderBody(); return true; }
+        cancelAnim(); clearFloatStyles();
+        try{ computeHeight(); }catch(e){}
+        renderHeader(); renderBody();
+        try{ floatEl.classList.add('is-open'); floatEl.style.visibility='visible'; floatEl.setAttribute('aria-hidden','false'); isOpen=true; document.body.classList.add('detail-sheet-open'); }catch(e){ isOpen=true; }
+        try{
+            // hide old overlay bottom sheet if present
+            var old=document.getElementById('svr-favorites-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; }
+            // ensure NO shared backdrop: favorites float is backdrop-less
+            var bd=document.getElementById('svr-filter-backdrop'); if(bd){ var fe=document.getElementById('svr-filter-overlay'); var filterOpen=fe&&fe.classList.contains('open'); if(!filterOpen){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }
+            if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+        }catch(e){}
+        // WAAPI open (same as detail)
+        try{
+            var anim=floatEl.animate([{transform:'translateY(20px)', opacity:0},{transform:'translateY(0px)', opacity:1}],{duration:320,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'both'});
+            activeAnim=anim;
+            var gen=animGen;
+            anim.finished.then(function(){ if(gen!==animGen) return; activeAnim=null; try{floatEl.style.transform=''; floatEl.style.opacity='';}catch(e){} }).catch(function(){});
+        }catch(e){}
+        return true;
+    }
+
+    function closeFloating(opts){
+        opts=opts||{}; if(!ensureEls()) return; if(!isOpen){ return; }
+        cancelAnim(); dragActive=false; pointerId=null;
+        var gen=animGen; var anim=null;
+        try{
+            anim=floatEl.animate([{transform:'translateY(0px)', opacity:1},{transform:'translateY(32px)', opacity:0}],{duration:280,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'forwards'});
+        }catch(e){ anim=null; }
+        activeAnim=anim;
+        var finish=function(){
+            if(gen!==animGen) return; activeAnim=null;
+            try{ if(anim) anim.cancel(); }catch(e){}
+            clearFloatStyles();
+            floatEl.classList.remove('is-open'); floatEl.style.visibility='hidden'; floatEl.setAttribute('aria-hidden','true');
+            if(scrollEl){ try{scrollEl.scrollTop=0;}catch(e){} /* keep inner for reuse, clear only if needed */ }
+            if(headerEl) headerEl.innerHTML='';
+            document.body.classList.remove('detail-sheet-open');
+            isOpen=false;
+            // remove old overlay classes + ensure no backdrop remnants
+            try{ var old=document.getElementById('svr-favorites-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; } }catch(e){}
+            try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ var fe=document.getElementById('svr-filter-overlay'); var fOpen=fe&&fe.classList.contains('open'); if(!fOpen){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } } }catch(e){}
+            if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+            if(!opts.silentHistory && history.state && history.state.view==='favorites'){ history.back(); }
+        };
+        if(anim && anim.finished) anim.finished.then(finish).catch(finish); else setTimeout(finish,30);
+    }
+
+    function hideImmediate(){
+        if(!ensureEls()) return; cancelAnim(); clearFloatStyles();
+        floatEl.classList.remove('is-open'); floatEl.style.visibility='hidden'; floatEl.setAttribute('aria-hidden','true');
+        if(scrollEl){ try{scrollEl.scrollTop=0;}catch(e){} }
+        if(headerEl) headerEl.innerHTML='';
+        document.body.classList.remove('detail-sheet-open'); isOpen=false;
+        try{ var old=document.getElementById('svr-favorites-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; } }catch(e){}
+        try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ var fe=document.getElementById('svr-filter-overlay'); var fOpen=fe&&fe.classList.contains('open'); if(!fOpen){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } } }catch(e){}
+        if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+    }
+
+    // drag header -> swipe down only
+    function startDrag(e){ startY=e.clientY; currentDY=0; pointerId=e.pointerId; velSamples=[]; dragActive=false; window.addEventListener('pointermove', onPointerMove, {passive:false}); window.addEventListener('pointerup', onPointerUp); window.addEventListener('pointercancel', onPointerUp); }
+    function onPointerMove(e){
+        if(pointerId!==null&&e.pointerId!==pointerId) return;
+        var now=performance.now(); velSamples.push([now, e.clientY]); while(velSamples.length&&now-velSamples[0][0]>300) velSamples.shift();
+        var dy=e.clientY-startY;
+        if(!dragActive){ if(Math.abs(dy)<6) return; if(dy<0) return; }
+        if(!dragActive){ dragActive=true; floatEl.classList.add('is-dragging'); try{ floatEl.setPointerCapture(pointerId);}catch(_){} }
+        if(e.cancelable) e.preventDefault();
+        currentDY=Math.max(0, dy);
+        if(!dragFrame){ dragFrame=requestAnimationFrame(function(){ dragFrame=0; floatEl.style.transform='translateY('+currentDY+'px)'; }); }
+    }
+    function onPointerUp(){
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        var wasDragging=dragActive; dragActive=false; if(dragFrame){ cancelAnimationFrame(dragFrame); dragFrame=0; }
+        try{ if(pointerId!==null) floatEl.releasePointerCapture(pointerId);}catch(_){} pointerId=null;
+        if(floatEl) floatEl.classList.remove('is-dragging');
+        if(!wasDragging) return;
+        var threshold=90; var vel=0; if(velSamples.length>=2){ var last=velSamples[velSamples.length-1]; var first=velSamples[0]; var dt=last[0]-first[0]; if(dt>20) vel=(last[1]-first[1])/dt; }
+        var shouldClose=currentDY>threshold||(vel>0.6&&currentDY>30);
+        if(shouldClose){ closeFloating({silentHistory:false}); }
+        else { floatEl.style.transition='transform 260ms cubic-bezier(0.32,0.72,0,1)'; floatEl.style.transform='translateY(0px)'; setTimeout(function(){ if(floatEl){ floatEl.style.transition=''; floatEl.style.transform=''; } },280); }
+    }
+    function initEvents(){
+        if(!ensureEls()) return;
+        headerEl.addEventListener('pointerdown', function(ev){
+            if(!isOpen) return; if(ev.pointerType==='mouse'&&ev.button!==0) return;
+            startDrag(ev);
+        }, {passive:false});
+        document.addEventListener('keydown', function(ev){ if(ev.key==='Escape'&&isOpen) closeFloating({silentHistory:false}); });
+        window.addEventListener('resize', function(){ if(isOpen) computeHeight(); });
+    }
+
+    window.mobileFavoritesFloat={open:openFloating, close:closeFloating, hideImmediate:hideImmediate, isOpen:function(){return isOpen;}};
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initEvents); else initEvents();
+})();
+
 // [SECTION: MOBILE_DETAIL_FLOAT] header/body/footer split
 (function(){
     if(window.SVR_DETAIL_FLOAT_READY) return;
@@ -3338,48 +3546,42 @@ window.toggleSVRFavorite = function(id) {
     return nextIsFav;
 };
 
-// Toont de favorietenlijst in een overlay die qua opbouw en stijl identiek is
-// aan de Filters-pagina (header met sluitknop, content scrollbaar).
+// Toont de favorietenlijst: desktop = right panel overlay, mobile = floating sheet (shared pattern, no backdrop)
 window.showFavorites = function(withHistory = true) {
-    const favOverlay = document.getElementById('svr-favorites-overlay');
-    const backdrop = document.getElementById('svr-filter-backdrop');
-    const filterEl = document.getElementById('svr-filter-overlay');
-    if (!favOverlay) return;
-    const isDesktop = isDesktopView();
-
-    renderFavoritesOverlayContent();
-
+    var isDesktop = isDesktopView();
     if (isDesktop) {
+        const favOverlay = document.getElementById('svr-favorites-overlay');
+        const backdrop = document.getElementById('svr-filter-backdrop');
+        if (!favOverlay) return;
+        renderFavoritesOverlayContent();
         openRightPanel('favorites');
         favOverlay.classList.add('open');
-    } else {
-        var wasFilterOpen = filterEl && filterEl.classList.contains('open');
-        if (wasFilterOpen) {
-            try { filterEl.classList.remove('open'); filterEl.style.transform=''; filterEl.style.transition=''; } catch(e){}
-        }
-        backdrop.style.display = 'block';
-        favOverlay.style.transform = '';
-        // No setTimeout race – open synchronously so second overlay replaceState cannot be undone by pending timer
-        favOverlay.classList.add('open');
-        backdrop.classList.add('open');
         if (withHistory) {
             var st = history.state;
-            if (wasFilterOpen || (st && (st.view === 'filters' || st.view === 'favorites'))) {
-                history.replaceState({ view: 'favorites' }, "");
-            } else {
-                history.pushState({ view: 'favorites' }, "");
-            }
-            return;
+            if (st && (st.view === 'filters' || st.view === 'favorites')) { history.replaceState({ view: 'favorites' }, ""); }
+            else { history.pushState({ view: 'favorites' }, ""); }
         }
         return;
     }
+    // Mobile: floating sheet, no backdrop
+    renderFavoritesOverlayContent(); // keep desktop container in sync
+    var filterEl = document.getElementById('svr-filter-overlay');
+    var wasFilterOpen = filterEl && filterEl.classList.contains('open');
+    if (wasFilterOpen) { try { filterEl.classList.remove('open'); filterEl.style.transform=''; filterEl.style.transition=''; } catch(e){} }
+    // close detail float if open (fav over detail)
+    try { if(window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) window.mobileDetailFloat.close({silentHistory:true}); } catch(e){}
+    if (window.mobileFavoritesFloat && window.mobileFavoritesFloat.open) {
+        window.mobileFavoritesFloat.open();
+    } else {
+        // fallback to old overlay if new sheet not ready
+        const favOverlay = document.getElementById('svr-favorites-overlay');
+        if (favOverlay) { favOverlay.style.transform=''; favOverlay.classList.add('open'); }
+        var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.style.display='block'; bd.classList.add('open'); }
+    }
     if (withHistory) {
         var st = history.state;
-        if (st && (st.view === 'filters' || st.view === 'favorites')) {
-            history.replaceState({ view: 'favorites' }, "");
-        } else {
-            history.pushState({ view: 'favorites' }, "");
-        }
+        if (wasFilterOpen || (st && (st.view === 'filters' || st.view === 'favorites'))) { history.replaceState({ view: 'favorites' }, ""); }
+        else { history.pushState({ view: 'favorites' }, ""); }
     }
 };
 
@@ -3388,40 +3590,45 @@ window.hideFavoritesOverlay = function() {
         window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: false }, '*');
     }
     var isDesktop = isDesktopView();
-    var favOverlay = document.getElementById('svr-favorites-overlay');
-    var backdrop = document.getElementById('svr-filter-backdrop');
-    if (!favOverlay) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
-    try { favOverlay.style.transition = ''; favOverlay.style.transform = ''; } catch(e){}
-    favOverlay.classList.remove('open');
     if (isDesktop) {
+        var favOverlay = document.getElementById('svr-favorites-overlay');
+        var backdrop = document.getElementById('svr-filter-backdrop');
+        if (!favOverlay) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
+        try { favOverlay.style.transition = ''; favOverlay.style.transform = ''; } catch(e){}
+        favOverlay.classList.remove('open');
         closeRightPanel();
         favOverlay.style.display = 'none';
+        var filtOpen = false;
+        try { var fX=document.getElementById('svr-filter-overlay'); filtOpen = fX && fX.classList.contains('open'); } catch(e){}
+        if (!filtOpen && backdrop) { backdrop.classList.remove('open'); backdrop.style.display='none'; backdrop.style.opacity=''; backdrop.style.transform=''; }
+        if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+        return;
     }
-    var filtOpen = false;
-    try { var fX=document.getElementById('svr-filter-overlay'); filtOpen = fX && fX.classList.contains('open'); } catch(e){}
-    if (!filtOpen && backdrop) {
-        backdrop.classList.remove('open');
-        backdrop.style.display='none';
-        backdrop.style.opacity='';
-        backdrop.style.transform='';
-    }
-    if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+    // Mobile: close floating sheet, no backdrop handling needed (favorites is backdrop-less)
+    try { if(window.mobileFavoritesFloat) window.mobileFavoritesFloat.hideImmediate(); } catch(e){}
+    // also clear legacy overlay if it was used as fallback
+    try { var old=document.getElementById('svr-favorites-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; } } catch(e){}
+    try { var bd=document.getElementById('svr-filter-backdrop'); if(bd){ var fe=document.getElementById('svr-filter-overlay'); var fOpen=fe&&fe.classList.contains('open'); if(!fOpen){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } } } catch(e){}
+    if (window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
 };
 
 window.closeFavoritesOverlay = function() {
     const isDesktop = isDesktopView();
     if (isDesktop && window.favoriteMapPanned) {
         window.favoriteMapPanned = false;
-        if (window.lastMapBounds) {
-            map.fitBounds(window.lastMapBounds, { padding: [50, 50] });
-        }
+        if (window.lastMapBounds) { map.fitBounds(window.lastMapBounds, { padding: [50, 50] }); }
     }
-    // Immediate visual hide
+    if (isDesktop) {
+        window.hideFavoritesOverlay();
+        const st = history.state;
+        if (st && (st.view === 'favorites' || st.view === 'detail')) { history.back(); }
+        return;
+    }
+    // Mobile floating sheet: visual close now, history back after
+    try { if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) { window.mobileFavoritesFloat.close({silentHistory:false}); return; } } catch(e){}
     window.hideFavoritesOverlay();
-    const st = history.state;
-    if (st && (st.view === 'favorites' || st.view === 'detail')) {
-        history.back();
-    }
+    const st2 = history.state;
+    if (st2 && (st2.view === 'favorites')) { history.back(); }
 };
 
 // Opent de detailpagina vanuit de favorietenlijst. De overlay wordt alleen
@@ -3595,45 +3802,76 @@ window.openFavoriteMap = function(lat, lng, id) {
 };
 
 // Leegt de favorietenlijst via de "Wis favorieten"-knop en hertekent de overlay
-// (toont dan de lege-staatmelding). Zelfde gedrag als "Wis filters".
+// (toont dan de lege-staatmelding). Zelfde gedrag als "Wis filters". Ook tilesync: was bug dat hartje solid rood bleef.
 window.clearFavorites = function() {
     saveFavoriteIds([]);
+    // Sync all tile FAVORIET buttons to unfav state (fixes "recreatie en vakantieverblijf meck" still solid red)
+    try{
+        document.querySelectorAll('[data-favorite-id]').forEach(function(btn){
+            btn.classList.remove('is-favorite');
+            btn.setAttribute('aria-pressed','false');
+            var ic=btn.querySelector('i');
+            if(ic){ ic.classList.remove('fa-solid'); ic.classList.add('fa-regular'); }
+        });
+        var detailHeart=document.querySelector('#detail-container button[id^="heart_"] i, #mobile-detail-sheet-footer [data-favorite-id] i');
+        if(detailHeart){ detailHeart.classList.remove('fa-solid'); detailHeart.classList.add('fa-regular'); }
+    }catch(e){}
     renderFavoritesOverlayContent();
+    try{ if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.open) window.mobileFavoritesFloat.open(); }catch(e){}
 };
 
 // Vult de favorieten-overlay met dezelfde campingkaarten als de lijstweergave.
+// Onderhoudt zowel #favorites-container (desktop) als #mobile-fav-list (mobile float).
 function renderFavoritesOverlayContent() {
     const container = document.getElementById('favorites-container');
-    if (!container) return;
+    const mobileScroll = document.getElementById('mobile-favorites-scroll');
     const favs = getFavoriteIds();
     const campings = (window.staticCampsites || []).filter(c => favs.includes(c.id));
 
+    var desktopHtml='';
     if (campings.length === 0) {
-        container.innerHTML =
-            '<div style="padding:20px;text-align:center;">Nog geen favorieten. Klik op het hartje op een campingdetailpagina om een camping favoriet te maken.</div>';
-        return;
+        desktopHtml = '<div style="padding:20px;text-align:center;">Nog geen favorieten. Tik op het hartje <i class="fa-regular fa-heart" style="color:#c0392b;"></i> "Favoriet" in een camping om favoriet te maken.</div>';
+    } else {
+        desktopHtml = campings.map(c => {
+            const g = c.geometry ? c.geometry.coordinates : null;
+            const lat = g ? g[1] : null;
+            const lng = g ? g[0] : null;
+            const name = c.properties ? (c.properties.name || 'Onbekende camping') : 'Onbekende camping';
+            const city = c.properties ? (c.properties.city || '') : '';
+            const safeName = btoa(unescape(encodeURIComponent(name)));
+            return `<div class="camping-card" data-camping-id="${c.id}">
+                <div class="card-body">
+                    <h3 class="camping-name-link" onclick="window.openFavoriteDetail('${c.id}'); return false;">${name}</h3>
+                    <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${city}</div>
+                </div>
+                <div class="camping-actions">
+                    <a href="#" class="action-btn btn-kaart" onclick="window.openFavoriteMap(${lat},${lng}, '${c.id}'); return false;"><i class="fa-solid fa-map"></i> KAART</a>
+                    <a href="#" class="action-btn btn-route" onclick="window.openNavHelper(${lat}, ${lng}, '${safeName}'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a>
+                    <a href="#" class="action-btn btn-info" onclick="window.openFavoriteDetail('${c.id}'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a>
+                </div>
+            </div>`;
+        }).join('');
     }
-
-    const cardsHtml = campings.map(c => {
-        const g = c.geometry ? c.geometry.coordinates : null;
-        const lat = g ? g[1] : null;
-        const lng = g ? g[0] : null;
-        const name = c.properties ? (c.properties.name || 'Onbekende camping') : 'Onbekende camping';
-        const city = c.properties ? (c.properties.city || '') : '';
-        const safeName = btoa(unescape(encodeURIComponent(name)));
-        return `<div class="camping-card" data-camping-id="${c.id}">
-            <div class="card-body">
-                <h3 class="camping-name-link" onclick="window.openFavoriteDetail('${c.id}'); return false;">${name}</h3>
-                <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${city}</div>
-            </div>
-            <div class="camping-actions">
-                <a href="#" class="action-btn btn-kaart" onclick="window.openFavoriteMap(${lat},${lng}, '${c.id}'); return false;"><i class="fa-solid fa-map"></i> KAART</a>
-                <a href="#" class="action-btn btn-route" onclick="window.openNavHelper(${lat}, ${lng}, '${safeName}'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a>
-                <a href="#" class="action-btn btn-info" onclick="window.openFavoriteDetail('${c.id}'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a>
-            </div>
-        </div>`;
-    }).join('');
-    container.innerHTML = cardsHtml;
+    if (container) container.innerHTML = desktopHtml;
+    // Mobile floating sheet list – if open, fully re-render via its own helper to keep yellow tile style
+    try{
+        var mList=document.getElementById('mobile-fav-list');
+        if (mList && mobileScroll) {
+            if (campings.length===0) {
+                mList.outerHTML='';
+                mobileScroll.innerHTML='<div class="fav-empty">Nog geen favorieten. Tik op het hartje <i class="fa-regular fa-heart" style="color:#c0392b;"></i> "Favoriet" in een camping om favoriet te maken.</div>';
+            } else {
+                // trigger float re-render
+                if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.open) window.mobileFavoritesFloat.open();
+            }
+        } else if (mobileScroll) {
+            // if no existing list, ensure empty message unified
+            var hasList = mobileScroll.querySelector('#mobile-fav-list');
+            if (!hasList && campings.length===0 && (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen())) {
+                mobileScroll.innerHTML='<div class="fav-empty">Nog geen favorieten. Tik op het hartje <i class="fa-regular fa-heart" style="color:#c0392b;"></i> "Favoriet" in een camping om favoriet te maken.</div>';
+            }
+        }
+    }catch(e){}
 }
 
 function applyState(state) {
@@ -3951,16 +4189,17 @@ window.onpopstate = (e) => {
     const splashScreen = document.getElementById('detail-splash');
     const filterOverlay = document.getElementById('svr-filter-overlay');
 
-    // ---- Mobiel: detail floating sluit eerst (back = reverse anim to tile) ----
+    // ---- Mobiel: detail/fav floating sluiten eerst (back = reverse anim) ----
     if (!isDesktopView() && window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) {
         var destIsDetail = e.state && e.state.view === 'detail';
-        if (destIsDetail) {
-            // Forward nav into detail while float already open : keep open
-            return;
-        }
-        // Back from detail -> close floating with reverse anim to tile rect, silentHistory (popstate already handles history)
+        if (destIsDetail) { return; }
         window.mobileDetailFloat.close({ silentHistory: true });
         // Fall through to restore sheet state below (list/map branch)
+    }
+    if (!isDesktopView() && window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) {
+        var destIsFav = e.state && e.state.view === 'favorites';
+        if (destIsFav) { return; }
+        window.mobileFavoritesFloat.close({ silentHistory: true });
     }
 
     // ---- Mobiel: eerste back drukt het sheet terug op de balk ----
@@ -3982,7 +4221,9 @@ window.onpopstate = (e) => {
         const panelOpen = (v === 'detail' || v === 'filters' || v === 'favorites') ||
             (detailOverlay && detailOverlay.classList.contains('open')) ||
             (filterOverlay && filterOverlay.classList.contains('open')) ||
-            (favOverlayEarly && favOverlayEarly.classList.contains('open'));
+            (favOverlayEarly && favOverlayEarly.classList.contains('open')) ||
+            (window.mobileDetailFloat && window.mobileDetailFloat.isOpen && window.mobileDetailFloat.isOpen()) ||
+            (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen());
         if (!panelOpen) {
             window.mobileSheet.open('peek');
             isListView = false;
@@ -4059,7 +4300,8 @@ window.onpopstate = (e) => {
             if (window.parent !== window) {
                 window.parent.postMessage({ type: 'svr-nav', panel: 'filter', open: true }, '*');
             }
-            // If we are navigating forward to filters, but favorites is currently open, close fav first (avoid stacking visuals)
+            // Close favorites floating + old overlay if present
+            try{ if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) window.mobileFavoritesFloat.close({silentHistory:true}); }catch(e){}
             var existingFav = document.getElementById('svr-favorites-overlay');
             if (existingFav && existingFav.classList.contains('open')) {
                 try { existingFav.classList.remove('open'); existingFav.style.transform=''; existingFav.style.transition=''; } catch(e){}
@@ -4073,35 +4315,41 @@ window.onpopstate = (e) => {
             }
         }
 
-        // Handle Favorites View
+        // Handle Favorites View (mobile float + desktop overlay)
         const favOverlayPop = document.getElementById('svr-favorites-overlay');
         if (e.state.view === 'favorites') {
-            // If we just closed filter and landed on an old stacked favorites entry, skip it and go to map
             if (window._closingFilter) {
                 window._closingFilter = false;
-                try { if (favOverlayPop) { favOverlayPop.classList.remove('open'); favOverlayPop.style.transform=''; favOverlayPop.style.transition=''; } } catch(e){}
+                try { if(favOverlayPop){ favOverlayPop.classList.remove('open'); favOverlayPop.style.transform=''; favOverlayPop.style.transition=''; } } catch(e){}
+                try{ if(window.mobileFavoritesFloat) window.mobileFavoritesFloat.hideImmediate(); }catch(e){}
                 if (backdrop) { backdrop.classList.remove('open'); backdrop.style.display='none'; backdrop.style.opacity=''; backdrop.style.transform=''; }
                 if (window.syncSharedBackdrop) window.syncSharedBackdrop();
-                // Go one more step back to map/list
                 setTimeout(function(){ try { history.back(); } catch(e){} }, 20);
-                // Don't re-open fav
             } else {
                 if (window.parent !== window) {
                     window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: true }, '*');
                 }
-                // Close any open filter overlay before opening fav
                 if (filterOverlay && filterOverlay.classList.contains('open')) {
                     try { filterOverlay.classList.remove('open'); filterOverlay.style.transform=''; filterOverlay.style.transition=''; } catch(e){}
                 }
-                backdrop.style.display = 'block';
-                favOverlayPop.classList.add('open');
-                backdrop.classList.add('open');
+                // backdrop-less for favorites float – only show backdrop for filter overlay path
+                if (isDesktopView()) {
+                    backdrop.style.display = 'block';
+                    favOverlayPop.classList.add('open');
+                    backdrop.classList.add('open');
+                } else {
+                    // mobile floating sheet
+                    try { var _bd=document.getElementById('svr-filter-backdrop'); if(_bd){ var feTmp=document.getElementById('svr-filter-overlay'); if(!(feTmp&&feTmp.classList.contains('open'))){ _bd.classList.remove('open'); _bd.style.display='none'; _bd.style.opacity=''; _bd.style.transform=''; } } }catch(e){}
+                    if (window.mobileFavoritesFloat && window.mobileFavoritesFloat.open) window.mobileFavoritesFloat.open();
+                    else { backdrop.style.display = 'block'; favOverlayPop.classList.add('open'); backdrop.classList.add('open'); }
+                }
             }
         } else {
-            // For any other view, if favorites were open, hide them
+            // For any other view, if favorites were open, hide them (both old and new)
             if (favOverlayPop && favOverlayPop.classList.contains('open')) {
                 window.hideFavoritesOverlay();
             }
+            try{ if(window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) window.mobileFavoritesFloat.hideImmediate(); }catch(e){}
         }
 
         // Handle Detail View
