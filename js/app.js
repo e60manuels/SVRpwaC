@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.175"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.176"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1748,11 +1748,11 @@ window.hideFilterOverlay = function() {
     // lijst is een dimming nuttig, want dan is de lijst het scherm.
     const BACKDROP_SNAPS = ['vol'];
 
-    // Marker-tap slide-only state (v1.7.175): scroll-snap conflict avoidance + hint suppression
+    // Marker-tap slide-only state (v1.7.176): scroll-snap conflict avoidance + hint suppression
     let markerSlideRaf = 0, markerSlideToken = 0, markerSlidePrevSnap = '', markerSlideActive = false;
     let suppressNextHint = false, pendingMarkerSlideCard = null, pendingMarkerSlideFromTap = false;
     let markerSlideExpectSettle = false, markerSlideSuppressTimer = 0;
-    var MARKER_SLIDE_LOG = true;
+    var MARKER_SLIDE_LOG = false;
     function mlog(){ try { if (MARKER_SLIDE_LOG) console.log.apply(console, ['[markerSlide]'].concat([].slice.call(arguments))); } catch (e) {} }
 
     let state = 'peek';           // huidige snap (op desktop onzichtbaar via CSS)
@@ -6560,6 +6560,8 @@ function positionHelpItems() {
         if (searchEl && searchEl.style.display !== 'none') {
             textTop = Math.max(textTop, searchEl.getBoundingClientRect().bottom + 22);
         }
+        // move up a bit per request
+        textTop -= 14;
         el.style.top = (textTop - arrowH - 4) + 'px';
         el.style.bottom = 'auto';
         const arrow = el.querySelector('.help-arrow');
@@ -6569,50 +6571,113 @@ function positionHelpItems() {
         }
         return true;
     });
-    // Actieknoppen: bubbel links van de knop, diagonaal omlaag wijzend.
-    // Grotere offsets voor alle 3 (overlap met sheet-chips voorkomen op 360px).
-    function placeRight(id, selectors, extraOffset) {
-        place(id, function (el) {
-            let r = null;
-            for (let i = 0; i < selectors.length && !r; i++) r = rectOf(selectors[i]);
-            if (!r) return false;
-            const gap = 28 + (extraOffset || 0);
-            el.style.right = (vw - r.left + gap) + 'px';
-            el.style.left = 'auto';
-            el.style.top = (r.top + r.height / 2 - 4) + 'px';
-            el.style.bottom = 'auto';
-            el.style.transform = 'translateY(-50%)';
-            return true;
-        });
+    if (!isDesktopView()) {
+        var tile = rectOf('#sheet-list .sheet-item-active') || rectOf('#sheet-list .camping-card');
+        var btns = { filter: rectOf('#filterBtn'), locate: rectOf('#locateBtn'), menu: rectOf('#menuBtn') };
+        if (tile) {
+            var upEl = document.getElementById('help-item-sheet-up');
+            var filterEl = document.getElementById('help-item-filter');
+            var locateEl = document.getElementById('help-item-locate');
+            var menuEl = document.getElementById('help-item-menu');
+            var sideEl = document.getElementById('help-item-sheet');
+
+            // helper: place right column tight near icons (triangle arrows again per request)
+            function placeRightNearIcon(el, btnRect, extraGap) {
+                if (!el || !btnRect) return;
+                el.style.display='flex';
+                el.style.flexDirection='row';
+                el.style.alignItems='center';
+                el.style.right = (vw - btnRect.left + 14 + (extraGap||0)) + 'px';
+                el.style.left='auto';
+                el.style.bottom='auto';
+                el.style.top = (btnRect.top + btnRect.height/2) + 'px';
+                el.style.transform='translateY(-50%)';
+                el.style.transition='none';
+            }
+
+            // 3 stacked icons right side, near icons – decrease spaces, keep menu at current pos
+            placeRightNearIcon(menuEl, btns.menu, 0);
+            placeRightNearIcon(locateEl, btns.locate, 0);
+            placeRightNearIcon(filterEl, btns.filter, 0);
+            // Decrease gaps: move locate -6px up, filter -12px up relative to button centers, menu stays
+            if (locateEl) {
+                var curTop = parseFloat(locateEl.style.top) || 0;
+                locateEl.style.top = (curTop - 12) + 'px';
+            }
+            if (filterEl) {
+                var curTopF = parseFloat(filterEl.style.top) || 0;
+                filterEl.style.top = (curTopF - 26) + 'px';
+            }
+
+            // up-chip: per latest request move up a bit (same gap as other 3 chips now), keep right shift
+            if (upEl) {
+                upEl.style.display='flex';
+                upEl.style.flexDirection='column';
+                upEl.style.alignItems='center';
+                upEl.style.right='auto';
+                upEl.style.transform='';
+                upEl.style.transition='none';
+                var upH = upEl.offsetHeight;
+                var upLeft = 78;
+                var upTop = tile.top - 1 - upH; // 3px up from prev +2 (was -6+8), per correction
+                upEl.style.left = upLeft + 'px';
+                upEl.style.top = upTop + 'px';
+                var arr = upEl.querySelector('.help-arrow');
+                if (arr) {
+                    var upR = upEl.getBoundingClientRect();
+                    // 5% from right side = 95% from left = center + 45% width, big step right
+                    arr.style.marginLeft = (upR.width * 0.45) + 'px';
+                }
+            }
+
+            // sideways chip middle tile, text shortened, moved right a bit
+            if (sideEl) {
+                sideEl.style.display='flex';
+                sideEl.style.flexDirection='row';
+                sideEl.style.alignItems='center';
+                sideEl.style.right='auto';
+                sideEl.style.transform='';
+                sideEl.style.transition='none';
+                var sideH = sideEl.offsetHeight;
+                var sideW = sideEl.offsetWidth;
+                var tileCenterY = tile.top + tile.height/2;
+                var sideTop = tileCenterY - sideH/2;
+                sideTop = Math.max(tile.top + 6, Math.min(tile.top + tile.height - sideH - 6, sideTop));
+                sideEl.style.top = sideTop + 'px';
+                var tileCx2 = tile.left + tile.width/2;
+                var sideLeft = tileCx2 - sideW/2 + 22;
+                sideLeft = Math.max(8, Math.min(vw - sideW - 8, sideLeft));
+                sideEl.style.left = sideLeft + 'px';
+                var ar = sideEl.querySelector('.help-arrow');
+                if (ar) ar.style.marginLeft='8px';
+            }
+        } else {
+            ['help-item-sheet-up','help-item-sheet','help-item-filter','help-item-locate','help-item-menu'].forEach(function(id){
+                var e=document.getElementById(id); if(e) e.style.display='none';
+            });
+        }
+    } else {
+        // desktop: right column tight 14/18/22 diagonal not stretched
+        function placeRightDesk(id, sel, extra) {
+            place(id, function (el) {
+                let r = null;
+                for (let i=0;i<sel.length&&!r;i++) r = rectOf(sel[i]);
+                if (!r) return false;
+                const gap=14+(extra||0);
+                el.style.right = (vw - r.left + gap)+'px';
+                el.style.left='auto';
+                el.style.top = (r.top + r.height/2 -4)+'px';
+                el.style.bottom='auto';
+                el.style.transform='translateY(-50%)';
+                return true;
+            });
+        }
+        placeRightDesk('help-item-menu',['#menuBtn'],0);
+        placeRightDesk('help-item-locate',['#locateBtn'],4);
+        placeRightDesk('help-item-filter',['#filterBtn'],8);
+        var upDesk = document.getElementById('help-item-sheet-up');
+        if (upDesk) upDesk.style.display='none';
     }
-    placeRight('help-item-menu', ['#menuBtn'], 0);
-    placeRight('help-item-locate', ['#locateBtn'], 6);
-    placeRight('help-item-filter', ['#filterBtn'], 12);
-    // Sheet-chips: alleen in 'half'. Twee gestapelde bubbles boven de actieve tegel.
-    // - sheet-up: direct boven tile, pijl wijst precies op de gele top-caret (-10px boven tile)
-    // - sheet: hoger, pijl landt binnen de tegel (onder top-caret) om zijwaarts vegen uit te leggen
-    function placeSheetChip(id, verticalGapAboveTile) {
-        place(id, function (el) {
-            if (isDesktopView()) return false;
-            if (!window.mobileSheet || window.mobileSheet.getState() !== 'half') return false;
-            const tile = rectOf('#sheet-list .sheet-item-active') || rectOf('#sheet-list .camping-card');
-            if (!tile) return false;
-            const w = el.offsetWidth;
-            const cx = tile.left + tile.width / 2;
-            el.style.left = Math.max(8, Math.min(vw - w - 8, cx - w / 2)) + 'px';
-            el.style.right = 'auto';
-            el.style.bottom = 'auto';
-            el.style.top = (tile.top - verticalGapAboveTile - el.offsetHeight) + 'px';
-            el.style.transform = '';
-            const arrow = el.querySelector('.help-arrow');
-            if (arrow) arrow.style.marginLeft = '';
-            return true;
-        });
-    }
-    // Up-chip 8px boven tile + arrow 8px + 2px slack -> tip at tile.top -5 (midden top-caret 10px hoog)
-    placeSheetChip('help-item-sheet-up', 14);
-    // Sideways-chip hoger: 56px + hoogte -> tip landt op tile.top + ~10 binnen tile, onder top-caret, geen overlap met filter-help
-    placeSheetChip('help-item-sheet', 64);
 }
 
 window.showHelp = function() {
@@ -6620,20 +6685,15 @@ window.showHelp = function() {
     if (isListView) { dynamicText.innerText = 'Terug naar boven scrollen'; }
     else { dynamicText.innerText = 'Toon jouw huidige locatie'; }
     document.getElementById('help-overlay').style.display = 'block';
+    // First immediate placement (tile known), stretch in rAF.
     positionHelpItems();
     // De knoppenstack volgt het sheet met een eigen transitie: als het
     // sheet nog onderweg is, staan de knoppen bij de eerste positionering
-    // op hun oude plek. Na de settle (en een korte vertraging) opnieuw
-    // verankeren zolang de overlay openstaat.
+    // op hun oude plek. Herverankeren na settle zonder krimp (hysteresis in setStretch).
     setTimeout(function () {
         const overlay = document.getElementById('help-overlay');
         if (overlay && overlay.style.display === 'block') positionHelpItems();
-    }, 450);
-
-    // Trigger install prompt if PWA is not installed
-    if (!window.isAppInstalled() && window.showInstallPromotion) {
-        window.showInstallPromotion();
-    }
+    }, 500);
 };
 
 // Versiepobe: vergelijkt de lokaal draaiende versie met de serverversie
