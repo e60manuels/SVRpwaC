@@ -2834,7 +2834,6 @@ body.sheet-half #sheet-list .camping-card {
         .card-body h3 { font-size: 23px; }
     }
 
-    /* ---- Floating detail sheet full only (half removed): always top header+8px, bottom 12px+safe ---- */
     :root { --detail-full-h: 58vh; }
     #mobile-detail-sheet {
         display: flex;
@@ -2864,6 +2863,69 @@ body.sheet-half #sheet-list .camping-card {
     }
     #mobile-detail-sheet.is-open { visibility: visible; transform: translateY(0); }
     #mobile-detail-sheet.is-dragging { transition: none !important; }
+
+    /* Header = tile header, fixed top, drag-area */
+    #mobile-detail-sheet-header {
+        flex: 0 0 auto;
+        background: #FFF4CC;
+        padding: 0;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        border-bottom: 1px solid rgba(0,0,0,.06);
+    }
+    #mobile-detail-sheet-header:active { cursor: grabbing; }
+    #mobile-detail-sheet-header .mds-drag-handle {
+        width: 36px; height: 4px; background: rgba(0,0,0,.2);
+        border-radius: 2px; margin: 6px auto 4px;
+    }
+    #mobile-detail-sheet-header .mds-header-row {
+        display: flex; align-items: flex-start; gap: 8px;
+        padding: 6px 12px 10px;
+    }
+    #mobile-detail-sheet-header .mds-back {
+        flex: 0 0 auto; background: none; border: none; font-size: 18px;
+        padding: 4px 6px; color: #005B99; cursor: pointer;
+    }
+    #mobile-detail-sheet-header .mds-h-text { flex: 1 1 auto; min-width: 0; }
+    /* Mirror tile styling: same fonts/colors as .camping-card .card-body */
+    #mobile-detail-sheet-header .mds-h-name {
+        font-family: Befalow, sans-serif; font-size: 25px; font-weight: 400;
+        color: var(--svr-blue); line-height: 1.2; word-break: break-word;
+        margin: 0 0 2px 0;
+    }
+    #mobile-detail-sheet-header .mds-h-city {
+        font-size: 13px; color: var(--svr-green); font-weight: 500;
+        margin-bottom: 2px;
+    }
+    #mobile-detail-sheet-header .mds-h-city i { color: var(--svr-green); }
+    #mobile-detail-sheet-header .mds-h-dist {
+        font-size: 13px; color: var(--svr-red); font-weight: 500;
+    }
+    #mobile-detail-sheet-header .mds-h-dist i { color: var(--svr-red); }
+
+    /* Footer = tile actions, fixed bottom */
+    #mobile-detail-sheet-footer {
+        flex: 0 0 auto;
+        background: #fff;
+        border-top: 1px solid #eee;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    #mobile-detail-sheet-footer .camping-actions {
+        display: flex; margin: 0; border-top: none; background: #fff;
+    }
+    #mobile-detail-sheet-footer .action-btn {
+        flex: 1 1 0; display: flex; align-items: center; justify-content: center;
+        gap: 6px; padding: 12px 4px; font-size: 13px; font-weight: 600;
+        text-decoration: none; color: #005B99; background: #fff; border: none;
+        border-right: 1px solid #eee;
+    }
+    #mobile-detail-sheet-footer .action-btn:last-child { border-right: none; }
+    /* Same blue as INFO tile button, not #333 */
+    #mobile-detail-sheet-footer .btn-sluiten { color: var(--svr-blue) !important; }
+    #mobile-detail-sheet-footer .btn-sluiten i { color: var(--svr-blue) !important; }
+
     .mobile-detail-scroll {
         flex: 1 1 auto;
         min-height: 0;
