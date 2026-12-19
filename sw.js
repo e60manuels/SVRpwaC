@@ -1,5 +1,7 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.171';
-const MAP_CACHE_NAME = 'svr-pwa-c-tiles';
+const CACHE_NAME = 'svr-pwa-c-v1.7.172';
+const MAP_CACHE_NAME = 'svr-pwa-c-tiles-v2';
+const OLD_MAP_CACHE = 'svr-pwa-c-tiles';
+const MAX_TILE_ENTRIES = 600;
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -23,9 +25,21 @@ const ASSETS_TO_CACHE = [
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/regular.min.css',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css',
   'https://unpkg.com/swiper/swiper-bundle.min.css',
   'https://unpkg.com/swiper/swiper-bundle.min.js'
 ];
+
+function trimTileCache() {
+  return caches.open(MAP_CACHE_NAME).then(cache => {
+    return cache.keys().then(keys => {
+      if (keys.length <= MAX_TILE_ENTRIES) return;
+      const toDelete = keys.length - MAX_TILE_ENTRIES;
+      const deletions = keys.slice(0, toDelete).map(req => cache.delete(req));
+      return Promise.all(deletions);
+    });
+  });
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -45,34 +59,48 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
+          if (cache === OLD_MAP_CACHE) return caches.delete(cache);
           if (cache !== CACHE_NAME && cache !== MAP_CACHE_NAME) {
             return caches.delete(cache);
           }
         })
       );
-    }).then(() => {
-      return self.clients.claim();
-    })
+    }).then(() => trimTileCache())
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // API calls: network only (no caching)
   if (url.hostname.includes('svr-backend.e60-manuels.workers.dev') || url.pathname.includes('/api/')) {
     event.respondWith(fetch(event.request));
     return;
   }
 
-  // Map tiles: cache-first
   if (url.hostname.includes('tile.openstreetmap.org')) {
     event.respondWith(
       caches.open(MAP_CACHE_NAME).then((cache) => {
-        return cache.match(event.request).then((response) => {
-          return response || fetch(event.request).then((networkResponse) => {
-            cache.put(event.request, networkResponse.clone());
+        return cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          const corsReq = new Request(event.request.url, { mode: 'cors', credentials: 'omit' });
+          return fetch(corsReq).then((networkResponse) => {
+            if (networkResponse && networkResponse.ok && (networkResponse.type === 'basic' || networkResponse.type === 'cors')) {
+              cache.put(event.request, networkResponse.clone()).then(() => {
+                if (cache.keys) {
+                  cache.keys().then(keys => {
+                    if (keys.length > MAX_TILE_ENTRIES) {
+                      const excess = keys.length - MAX_TILE_ENTRIES;
+                      keys.slice(0, excess).forEach(r => cache.delete(r));
+                    }
+                  });
+                }
+              });
+              return networkResponse;
+            }
             return networkResponse;
+          }).catch(() => {
+            return fetch(event.request).then(r => r).catch(() => undefined);
           });
         });
       })
@@ -80,15 +108,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell: network-first with cache fallback
   const isAppShell = event.request.mode === 'navigate' || 
                      url.pathname.endsWith('/index.html') || 
                      (url.origin === location.origin && url.pathname.endsWith('/'));
 
   if (isAppShell) {
     event.respondWith(
-      // cache: 'no-cache' forceert hervalidatie met de server, zodat GitHub
-      // Pages/Fastly's max-age=600 de HTML niet tot tien minuten oud serveert.
       fetch(event.request, { cache: 'no-cache' })
         .then(networkResponse => {
           return caches.open(CACHE_NAME).then(cache => {
@@ -105,11 +130,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Versioned app-shell assets (?v=<versie>): network-first with cache
-  // fallback. Fresh HTML points at the new ?v= URLs; cache-first with
-  // ignoreSearch would keep serving the previous JS/CSS until the SW
-  // update cycle completes, which made updates land only after several
-  // reloads (or not at all in the same session).
   const isVersionedAsset = url.origin === location.origin && url.search.includes('v=');
   if (isVersionedAsset) {
     event.respondWith(
@@ -125,7 +145,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Other static assets: cache-first
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((response) => {
       return response || fetch(event.request).catch((error) => {
