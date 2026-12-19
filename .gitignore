@@ -8,8 +8,11 @@ sheet-movement-reference.md
 floating-bottom-sheet.md
 tools/fix_*.py
 tools/cdp_*.cjs
+tools/cdp_*.js
 tools/live_check.cjs
 tools/inspect_*.js
+css/*.fixed
+*.fixed
 package.json
 package-lock.json
 screenshots/

@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.147"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.171"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -811,16 +811,21 @@ window.hideFilterOverlay = function() {
         window.parent.postMessage({ type: 'svr-nav', panel: 'filter', open: false }, '*');
     }
     var isDesktop = isDesktopView();
+    // Mobile floating sheet path – backdrop-less
+    if(!isDesktop){
+        try{ if(window.mobileFilterFloat) window.mobileFilterFloat.hideImmediate(); }catch(e){}
+        try{ var old=document.getElementById('svr-filter-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; } }catch(e){}
+        try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
+        if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+        return;
+    }
     var filterEl = document.getElementById('svr-filter-overlay');
     var backdrop = document.getElementById('svr-filter-backdrop');
     if (!filterEl) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
     try { filterEl.style.transition = ''; filterEl.style.transform = ''; } catch(e){}
     filterEl.classList.remove('open');
-    if (isDesktop) {
-        closeRightPanel();
-        filterEl.style.display = 'none';
-    }
-    // Hard hide backdrop if no fav open
+    closeRightPanel();
+    filterEl.style.display = 'none';
     var favOpen = false;
     try { var fvX=document.getElementById('svr-favorites-overlay'); favOpen = fvX && fvX.classList.contains('open'); } catch(e){}
     if (!favOpen && backdrop) {
@@ -833,16 +838,21 @@ window.hideFilterOverlay = function() {
 };
 
     window.closeFilterOverlay = function() {
+        const isDesktop = isDesktopView();
+        if(!isDesktop){
+            // Mobile floating sheet: close animates, then history.back
+            try{ if(window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()){ window.mobileFilterFloat.close({silentHistory:false}); return; } }catch(e){}
+            window.hideFilterOverlay();
+            const st2 = history.state;
+            if (st2 && st2.view === 'filters') { window._closingFilter=true; setTimeout(function(){window._closingFilter=false;},1200); history.back(); }
+            return;
+        }
         const st = history.state;
         const hasHistory = st && (st.view === 'filters' || st.view === 'favorites' || st.view === 'detail');
-        // Visual hide immediately – no grey left behind
         window.hideFilterOverlay();
-        // Flag that we are closing filter expecting to land on map, not on favorites (fixes old stacked history sessions)
         window._closingFilter = true;
         setTimeout(function(){ window._closingFilter = false; }, 1200);
-        if (hasHistory) {
-            history.back();
-        }
+        if (hasHistory) { history.back(); }
     };
     backdrop.onclick = function(){
         var fv=document.getElementById('svr-favorites-overlay');
@@ -911,6 +921,226 @@ window.hideFilterOverlay = function() {
         window.loadStaticCampsites();
     };
 
+// [SECTION: MOBILE_FILTER_FLOAT] mobile floating sheet reusing MOBILE_FLOAT_SHARED – restored after reset
+(function(){
+    if(window.SVR_FILTER_FLOAT_READY) return;
+    window.SVR_FILTER_FLOAT_READY = true;
+    function qs(id){return document.getElementById(id);}
+    var floatEl=null, scrollEl=null, headerEl=null;
+    var isOpen=false, activeAnim=null, animGen=0;
+    var pointerId=null, startY=0, currentDY=0, dragFrame=0, velSamples=[], dragActive=false;
+
+    function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
+    function ensureEls(){
+        floatEl=qs('mobile-filter-sheet');
+        if(floatEl){
+            scrollEl=qs('mobile-filter-scroll')||floatEl.querySelector('.mfs-scroll');
+            headerEl=qs('mobile-filter-sheet-header')||floatEl.querySelector('.mfs-header');
+            if(!scrollEl){ scrollEl=document.createElement('div'); scrollEl.id='mobile-filter-scroll'; scrollEl.className='mfs-scroll mobile-filter-scroll'; floatEl.appendChild(scrollEl); }
+            if(!headerEl){ headerEl=document.createElement('div'); headerEl.id='mobile-filter-sheet-header'; headerEl.className='mfs-header'; floatEl.insertBefore(headerEl, floatEl.firstChild); }
+            return true;
+        }
+        return false;
+    }
+    function cancelAnim(){ animGen++; if(activeAnim){try{activeAnim.cancel();}catch(e){} activeAnim=null;} }
+    function clearFloatStyles(){ if(!floatEl) return; try{ floatEl.getAnimations&&floatEl.getAnimations().forEach(function(a){try{a.cancel();}catch(e){}});}catch(e){} floatEl.style.removeProperty('transform'); floatEl.style.removeProperty('opacity'); floatEl.style.removeProperty('will-change'); floatEl.classList.remove('is-dragging'); }
+    function computeHeight(){ return window.SVR_FLOAT_SHARED ? window.SVR_FLOAT_SHARED.computeHeight() : 400; }
+    function escDiv(s){ var d=document.createElement('div'); d.textContent=String(s||''); return d.innerHTML; }
+
+    function renderHeader(){
+        if(!headerEl) return;
+        headerEl.innerHTML='<div class="mfs-drag-handle" aria-hidden="true"></div><div class="mfs-header-row"><h3 class="mfs-h-title">Filters</h3></div>';
+    }
+    function renderBody(){
+        if(!scrollEl) return;
+        // Try to clone existing filter-container from desktop overlay if built
+        try{
+            var src=document.getElementById('filter-container');
+            if(src && src.children.length>0){
+                // Deep clone section cards
+                var containerId='mobile-filter-container';
+                var target=scrollEl.querySelector('#'+containerId);
+                if(!target){
+                    scrollEl.innerHTML='<div id="'+containerId+'"></div><div id="mobile-active-filters-holder" style="display:none"><div id="mobile-active-tags-container"></div></div>';
+                    target=scrollEl.querySelector('#'+containerId);
+                }
+                // Copy HTML but keep checkbox states synchronized
+                target.innerHTML=src.innerHTML;
+                // Wire up same onFilterChange and toggle logic in mobile clone
+                try{
+                    var allCb=target.querySelectorAll('input[type=\"checkbox\"]');
+                    var origCb=src.querySelectorAll('input[type=\"checkbox\"]');
+                    for(var i=0;i<allCb.length&&i<origCb.length;i++){
+                        allCb[i].checked=origCb[i].checked;
+                    }
+                    allCb.forEach(function(cb){
+                        cb.addEventListener('change', function(){
+                            try{
+                                var orig=document.querySelector('#filter-container input[value=\"'+cb.value+'\"]');
+                                if(orig) orig.checked=cb.checked;
+                                if(window.onFilterChange) window.onFilterChange();
+                            }catch(e){}
+                            // sync other way too
+                            try{
+                                var mobOther=scrollEl.querySelectorAll('input[value=\"'+cb.value+'\"]');
+                                mobOther.forEach(function(o){ if(o!==cb) o.checked=cb.checked; });
+                            }catch(e){}
+                        });
+                    });
+                    // make headers toggleable
+                    target.querySelectorAll('.filter-section-header').forEach(function(h){
+                        h.addEventListener('click', function(){
+                            var active=this.classList.contains('active');
+                            this.classList.toggle('active');
+                            var body=this.nextElementSibling;
+                            if(body&&body.classList.contains('filter-section-body')){
+                                body.classList.toggle('show');
+                                if(!active){
+                                    var card=this.closest('.filter-section-card');
+                                    if(card) setTimeout(function(){ try{card.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){} },50);
+                                }
+                            }
+                        });
+                    });
+                    target.querySelectorAll('.filter-sub-toggle').forEach(function(tg){
+                        tg.addEventListener('click', function(){
+                            this.classList.toggle('active');
+                            var sub=this.nextElementSibling;
+                            if(sub&&sub.classList.contains('filter-sub-content')) sub.classList.toggle('show');
+                        });
+                    });
+                }catch(e){}
+                // copy active tags holder
+                try{
+                    var srcHolder=document.getElementById('active-filters-holder');
+                    var srcTags=document.getElementById('active-tags-container');
+                    var mobHolder=scrollEl.querySelector('#mobile-active-filters-holder');
+                    var mobTags=scrollEl.querySelector('#mobile-active-tags-container');
+                    if(srcTags&&mobTags){ mobTags.innerHTML=srcTags.innerHTML; mobHolder.style.display=srcHolder?srcHolder.style.display:'none'; mobHolder.style.cssText+= ';background:#f0f0f0;padding:4px 12px; border-radius:8px; margin:8px 12px;'; }
+                }catch(e){}
+                try{ scrollEl.scrollTop=0; }catch(e){}
+                return;
+            } else {
+                // No src yet – show loading and trigger fetch
+                if(!scrollEl.querySelector('#mobile-filter-container')){
+                    scrollEl.innerHTML='<div id=\"mobile-filter-container\"><div style=\"text-align:center;padding:40px;\"><i class=\"fas fa-spinner fa-spin fa-2x\" style=\"color:#008AD3\"></i><p>Filters ophalen...</p></div></div>';
+                }
+            }
+        }catch(e){
+            scrollEl.innerHTML='<div style=\"padding:20px;text-align:center;\">Fout bij laden filters</div>';
+        }
+    }
+
+    function openFloating(){
+        if(isDesktop()) return false;
+        if(!ensureEls()) return false;
+        if(isOpen){ renderBody(); return true; }
+        cancelAnim(); clearFloatStyles();
+        try{ computeHeight(); }catch(e){}
+        renderHeader(); renderBody();
+        try{ floatEl.classList.add('is-open'); floatEl.style.visibility='visible'; floatEl.setAttribute('aria-hidden','false'); isOpen=true; document.body.classList.add('detail-sheet-open'); }catch(e){ isOpen=true; }
+        try{
+            var old=document.getElementById('svr-filter-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; }
+            var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; }
+            if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+        }catch(e){}
+        try{
+            var anim=floatEl.animate([{transform:'translateY(20px)', opacity:0},{transform:'translateY(0px)', opacity:1}],{duration:320,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'both'});
+            activeAnim=anim;
+            var gen=animGen;
+            anim.finished.then(function(){ if(gen!==animGen) return; activeAnim=null; try{floatEl.style.transform=''; floatEl.style.opacity='';}catch(e){} }).catch(function(){});
+        }catch(e){}
+        return true;
+    }
+
+    function closeFloating(opts){
+        opts=opts||{}; if(!ensureEls()) return; if(!isOpen){ return; }
+        cancelAnim(); dragActive=false; pointerId=null;
+        var gen=animGen; var anim=null;
+        try{ anim=floatEl.animate([{transform:'translateY(0px)', opacity:1},{transform:'translateY(32px)', opacity:0}],{duration:280,easing:'cubic-bezier(0.32,0.72,0,1)',fill:'forwards'}); }catch(e){ anim=null; }
+        activeAnim=anim;
+        var finish=function(){
+            if(gen!==animGen) return; activeAnim=null;
+            try{ if(anim) anim.cancel(); }catch(e){}
+            clearFloatStyles();
+            floatEl.classList.remove('is-open'); floatEl.style.visibility='hidden'; floatEl.setAttribute('aria-hidden','true');
+            if(scrollEl){ try{scrollEl.scrollTop=0;}catch(e){} }
+            if(headerEl) headerEl.innerHTML='';
+            document.body.classList.remove('detail-sheet-open');
+            isOpen=false;
+            try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
+            if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+            if(!opts.silentHistory && history.state && history.state.view==='filters'){ history.back(); }
+        };
+        if(anim && anim.finished) anim.finished.then(finish).catch(finish); else setTimeout(finish,30);
+    }
+
+    function hideImmediate(){
+        if(!ensureEls()) return; cancelAnim(); clearFloatStyles();
+        floatEl.classList.remove('is-open'); floatEl.style.visibility='hidden'; floatEl.setAttribute('aria-hidden','true');
+        if(scrollEl){ try{scrollEl.scrollTop=0;}catch(e){} }
+        if(headerEl) headerEl.innerHTML='';
+        document.body.classList.remove('detail-sheet-open'); isOpen=false;
+        try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
+        if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
+    }
+
+    function applyAndClose(){
+        try{
+            // Sync mobile checkboxes back to main overlay before applying
+            var src=document.getElementById('filter-container');
+            var mob=scrollEl?scrollEl.querySelector('#mobile-filter-container'):null;
+            if(src&&mob){
+                var mobCbs=mob.querySelectorAll('input[type=\"checkbox\"]');
+                mobCbs.forEach(function(mcb){
+                    try{ var orig=src.querySelector('input[value=\"'+mcb.value+'\"]'); if(orig) orig.checked=mcb.checked; }catch(e){}
+                });
+            }
+        }catch(e){}
+        // Now call the real apply handler (which reads from main overlay)
+        try{ var applyBtn=document.getElementById('svr-filter-apply-btn'); if(applyBtn&&applyBtn.onclick) applyBtn.onclick(); }catch(e){ try{ window.closeFilterOverlay(); }catch(_){} }
+        // closeFloating will be triggered via hideFilterOverlay+history but ensure mobile closed
+        closeFloating({silentHistory:false});
+    }
+
+    function startDrag(e){ startY=e.clientY; currentDY=0; pointerId=e.pointerId; velSamples=[]; dragActive=false; window.addEventListener('pointermove', onPointerMove, {passive:false}); window.addEventListener('pointerup', onPointerUp); window.addEventListener('pointercancel', onPointerUp); }
+    function onPointerMove(e){
+        if(pointerId!==null&&e.pointerId!==pointerId) return;
+        var now=performance.now(); velSamples.push([now, e.clientY]); while(velSamples.length&&now-velSamples[0][0]>300) velSamples.shift();
+        var dy=e.clientY-startY;
+        if(!dragActive){ if(Math.abs(dy)<6) return; if(dy<0) return; }
+        if(!dragActive){ dragActive=true; floatEl.classList.add('is-dragging'); try{ floatEl.setPointerCapture(pointerId);}catch(_){} }
+        if(e.cancelable) e.preventDefault();
+        currentDY=Math.max(0, dy);
+        if(!dragFrame){ dragFrame=requestAnimationFrame(function(){ dragFrame=0; floatEl.style.transform='translateY('+currentDY+'px)'; }); }
+    }
+    function onPointerUp(){
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        var wasDragging=dragActive; dragActive=false; if(dragFrame){ cancelAnimationFrame(dragFrame); dragFrame=0; }
+        try{ if(pointerId!==null) floatEl.releasePointerCapture(pointerId);}catch(_){} pointerId=null;
+        if(floatEl) floatEl.classList.remove('is-dragging');
+        if(!wasDragging) return;
+        var threshold=90; var vel=0; if(velSamples.length>=2){ var last=velSamples[velSamples.length-1]; var first=velSamples[0]; var dt=last[0]-first[0]; if(dt>20) vel=(last[1]-first[1])/dt; }
+        var shouldClose=currentDY>threshold||(vel>0.6&&currentDY>30);
+        if(shouldClose){ closeFloating({silentHistory:false}); }
+        else { floatEl.style.transition='transform 260ms cubic-bezier(0.32,0.72,0,1)'; floatEl.style.transform='translateY(0px)'; setTimeout(function(){ if(floatEl){ floatEl.style.transition=''; floatEl.style.transform=''; } },280); }
+    }
+    function initEvents(){
+        if(!ensureEls()) return;
+        headerEl.addEventListener('pointerdown', function(ev){
+            if(!isOpen) return; if(ev.pointerType==='mouse'&&ev.button!==0) return;
+            startDrag(ev);
+        }, {passive:false});
+        document.addEventListener('keydown', function(ev){ if(ev.key==='Escape'&&isOpen) closeFloating({silentHistory:false}); });
+        window.addEventListener('resize', function(){ if(isOpen) computeHeight(); });
+    }
+
+    window.mobileFilterFloat={open:openFloating, close:closeFloating, hideImmediate:hideImmediate, applyAndClose:applyAndClose, isOpen:function(){return isOpen;}};
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initEvents); else initEvents();
+})();
+
     window.toggle_filters = async function() {
         const isDesktop = isDesktopView();
 
@@ -939,25 +1169,35 @@ window.hideFilterOverlay = function() {
 
             if (content.children.length === 0 && !window.isFetchingFilters) await fetchFilterData();
         } else {
-            // Mobile: fullscreen overlay met backdrop
-            // If favorites open, hide it completely (visual + state) and replace history entry so back doesn't return to fav
-            var favOv = document.getElementById('svr-favorites-overlay');
-            var wasFavOpen = favOv && favOv.classList.contains('open');
-            if (wasFavOpen) {
-                try { favOv.classList.remove('open'); favOv.style.transform=''; favOv.style.transition=''; } catch(e){}
+            // Mobile: floating sheet pattern (same as favorites/detail), NO backdrop
+            // If favorites float open, close it visually and replace history entry so back goes to map, not favorites
+            var wasFavFloatOpen = false;
+            try { wasFavFloatOpen = (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen()); } catch(e){}
+            if(wasFavFloatOpen){ try{ window.mobileFavoritesFloat.hideImmediate(); }catch(e){} }
+            // also clear legacy overlay fallback
+            try{ var favOv=document.getElementById('svr-favorites-overlay'); if(favOv&&favOv.classList.contains('open')){ favOv.classList.remove('open'); favOv.style.transform=''; favOv.style.transition=''; } }catch(e){}
+            // Ensure filter data loaded, then open floating sheet
+            if (content.children.length === 0 && !window.isFetchingFilters) {
+                await fetchFilterData();
             }
-            backdrop.style.display = 'block';
-            overlay.style.transform = '';
-            // No async setTimeout – immediate open to avoid filter→fav race from pending timer
-            overlay.classList.add('open');
-            backdrop.classList.add('open');
+            // Close old overlay path, open new float
+            try{ var fl=document.getElementById('svr-filter-overlay'); if(fl){ fl.classList.remove('open'); fl.style.transform=''; fl.style.transition=''; } }catch(e){}
+            try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
             var st2 = history.state;
-            if (wasFavOpen || (st2 && (st2.view === 'favorites' || st2.view === 'filters'))) {
+            if (wasFavFloatOpen || (st2 && (st2.view === 'favorites' || st2.view === 'filters'))) {
                 history.replaceState({ view: 'filters' }, "");
             } else {
                 history.pushState({ view: 'filters' }, "");
             }
-            if (content.children.length === 0 && !window.isFetchingFilters) await fetchFilterData();
+            if(window.mobileFilterFloat && window.mobileFilterFloat.open){
+                window.mobileFilterFloat.open();
+            } else {
+                // fallback to legacy overlay if float not ready
+                backdrop.style.display = 'block';
+                overlay.style.transform = '';
+                overlay.classList.add('open');
+                backdrop.classList.add('open');
+            }
         }
     };
 
@@ -3123,7 +3363,7 @@ window.hideFilterOverlay = function() {
         if(description && String(description).trim()){ bodyParts.push(cleanDetailDescription(String(description).trim(), p.name||'')); } else { bodyParts.push('<p style="color:#888">Geen beschrijving beschikbaar.</p>'); }
         bodyParts.push('</div>');
         if(facList.length>0){
-            bodyParts.push('<div class="p-3"><div class="row"><div class="col-sm-12"><div class="p-2" style="background-color:#FDCC01; padding: 6px 12px !important; min-height: 34px; display:flex; align-items:center;"><h5 style="margin:0; font-weight:400; font-family: Befalow, sans-serif; font-size: 1.05rem;">Faciliteiten:</h5></div><div class="row w-100">');
+            bodyParts.push('<div class="p-3"><div class="row"><div class="col-sm-12"><div class="p-2" style="background-color:#FDCC01; padding: 4px 16px !important; min-height: 32px; display:flex; align-items:center;"><h5 style="margin:0; font-weight:400; font-family: Befalow, sans-serif; font-size: 24px; line-height: 1.1;">Faciliteiten:</h5></div><div class="row w-100">');
             var mid=Math.ceil(facList.length/2); [facList.slice(0,mid), facList.slice(mid)].forEach(function(col){ if(col.length===0) return; bodyParts.push('<div class="restorelines col-sm-6">'+col.map(function(f){return '- '+f+' <br>';}).join('\n')+'</div>'); });
             bodyParts.push('</div></div></div></div>');
         }
@@ -3160,7 +3400,7 @@ window.hideFilterOverlay = function() {
         bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Informatie</h3><a href="https://www.svr.nl/veelgestelde-vragen" class="link-dark" target="_blank" rel="noopener noreferrer">Veel gestelde vragen</a> <br><a href="https://www.svr.nl/privacy" class="link-dark" target="_blank" rel="noopener noreferrer">Privacy</a> <br><a href="https://www.svr.nl/algemene-voorwaarden" class="link-dark" target="_blank" rel="noopener noreferrer">Algemene voorwaarden</a> <br><a href="https://svrcamping.de/" class="link-dark" target="_blank" rel="noopener noreferrer">Duitse website</a> <br></div>');
         bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Voor campings</h3><a href="https://www.svr.nl/boeren" class="link-dark" target="_blank" rel="noopener noreferrer">Ook SVR camping worden?</a> <br></div>');
         bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Contact SVR</h3><a href="tel:0183352741" class="link-dark">0183 352741</a> <br><br><a href="mailto:info@svr.nl" class="link-dark">info@svr.nl</a></div>');
-        bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Volg ons</h3><a target="_blank" href="https://www.facebook.com/stichtingvrijerecreatie.svr/" style="color: black !important;" rel="noopener noreferrer"><i class="fab fa-facebook" style="font-size: 25pt"></i></a></div>');
+        bodyParts.push('<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Volg ons <a target="_blank" href="https://www.facebook.com/stichtingvrijerecreatie.svr/" style="color: black !important;" rel="noopener noreferrer"><i class="fab fa-facebook" style="font-size: 25pt" aria-hidden="true"></i></a></h3></div>');
         bodyParts.push('</div></div></div></div>');
         return bodyParts.join('');
     }
@@ -5259,8 +5499,7 @@ async function renderDetail(objectId) {
         bodyParts.push(`<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Contact SVR</h3>`);
         bodyParts.push(`<a href="tel:0183352741" class="link-dark">0183 352741</a> <br><br>`);
         bodyParts.push(`<a href="mailto:info@svr.nl" class="link-dark">info@svr.nl</a></div>`);
-        bodyParts.push(`<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Volg ons</h3>`);
-        bodyParts.push(`<a target="_blank" href="https://www.facebook.com/stichtingvrijerecreatie.svr/" style="color: black !important;" rel="noopener noreferrer"><i class="fab fa-facebook" style="font-size: 25pt" aria-hidden="true"></i></a></div>`);
+        bodyParts.push(`<div class="col-sm-3"><h3 class="befalow" style="font-family: Befalow, sans-serif !important;">Volg ons <a target="_blank" href="https://www.facebook.com/stichtingvrijerecreatie.svr/" style="color: black !important;" rel="noopener noreferrer"><i class="fab fa-facebook" style="font-size: 25pt" aria-hidden="true"></i></a></h3></div>`);
         bodyParts.push(`</div>`);
         bodyParts.push(`</div>`);
         bodyParts.push(`</div>`);

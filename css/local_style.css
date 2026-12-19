@@ -2965,34 +2965,67 @@ body.sheet-half #sheet-list .camping-card {
     #mobile-detail-sheet-header .mds-h-dist i,
     #mobile-detail-sheet-header .mfs-h-dist i { color: var(--svr-red); }
 
-    /* Favorites sheet header uses shared .mfs-header-row + .mfs-h-title */
-    #mobile-favorites-sheet-header .mfs-header-row { padding: 8px 12px 10px; }
+    /* Favorites + Filters sheet header uses shared .mfs-header-row + .mfs-h-title */
+    #mobile-favorites-sheet-header .mfs-header-row,
+    #mobile-filter-sheet-header .mfs-header-row { padding: 8px 12px 10px; }
     #mobile-favorites-scroll { background: #f0f0f0; padding: 0; }
-    #mobile-favorites-scroll #favorites-container {
-        /* inner container */ background: transparent;
-    }
+    #mobile-favorites-scroll #favorites-container { background: transparent; }
     #mobile-favorites-scroll #mobile-fav-list { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-    #mobile-favorites-scroll .fav-empty { padding: 22px 16px; text-align: center; color: #666; font-size: 14px; }
-    /* Footer: match old desktop svr-overlay-footer but inside floating sheet – same as detail tile footer */
-    #mobile-favorites-sheet-footer {
-        flex: 0 0 auto;
-        background: #fff;
-        border-top: 1px solid #eee;
+    #mobile-favorites-scroll .fav-empty,
+    #mobile-filter-scroll .fav-empty,
+    #mobile-filter-scroll .filter-empty { padding: 22px 16px; text-align: center; color: #666; font-size: 14px; }
+    #mobile-filter-sheet.mobile-float-sheet { z-index: 2103; }
+    #mobile-filter-scroll {
+        background: #f0f0f0; padding: 0;
+        overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+    }
+    #mobile-filter-scroll #mobile-filter-container { padding: 10px 12px; }
+    #mobile-filter-scroll #mobile-active-filters-holder { background: #f0f0f0; }
+    #mobile-filter-scroll #mobile-active-filters-holder #mobile-active-tags-container { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+    #mobile-filter-scroll .filter-section-card { background: white; border-radius: 12px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); overflow: visible !important; }
+    #mobile-filter-scroll .filter-section-header {
+        padding: 12px 15px; background: #FDCC01 !important;
+        display: flex; justify-content: space-between; align-items: center;
+        cursor: pointer; position: sticky; top: 0; z-index: 2;
+        border-radius: 12px 12px 0 0; box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+    }
+    #mobile-filter-scroll .filter-section-header h4 { margin: 0; font-size: 22px; color: #333; font-family: 'Befalow', sans-serif; }
+    #mobile-filter-scroll .filter-section-body { padding: 0 15px; display: none; background: #fff; border-radius: 0 0 12px 12px; }
+    #mobile-filter-scroll .filter-section-body.show { display: block; padding-bottom: 10px; }
+    #mobile-filter-scroll .filter-sub-content { display: none; padding-left: 20px; background: #fafafa; }
+    #mobile-filter-scroll .filter-sub-content.show { display: block; }
+    #mobile-filter-scroll .filter-sub-toggle { padding: 10px 0; border-bottom: 1px solid #f9f9f9; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #333; }
+    #mobile-filter-scroll .filter-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f9f9f9; }
+    /* Footer: ONE shared rule – 28px height like tile buttons, 10px/600 uppercase – verified v1.7.164 */
+    #mobile-favorites-sheet-footer,
+    #mobile-filter-sheet-footer,
+    #mobile-detail-sheet-footer {
+        flex: 0 0 auto; background: #fff; border-top: 1px solid #eee;
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
-    #mobile-favorites-sheet-footer .camping-actions {
-        display: flex; margin: 0; border-top: none; background: #fff;
+    #mobile-favorites-sheet-footer .camping-actions,
+    #mobile-filter-sheet-footer .camping-actions,
+    #mobile-detail-sheet-footer .camping-actions {
+        display: flex; margin: 0 !important; border-top: none !important; background: #fff !important;
     }
-    #mobile-favorites-sheet-footer .action-btn {
+    .mobile-float-sheet .mfs-footer .action-btn,
+    .mobile-float-sheet .mfs-footer .camping-actions .action-btn {
         flex: 1 1 0; display: flex; align-items: center; justify-content: center;
-        gap: 6px; padding: 12px 4px; font-size: 13px; font-weight: 600;
-        text-decoration: none; color: #005B99; background: #fff; border: none;
-        border-right: 1px solid #eee;
+        gap: 4px; height: 28px !important; min-height: 28px !important;
+        padding: 0 4px !important; font-family: sans-serif !important;
+        font-size: 10px !important; font-weight: 600 !important;
+        letter-spacing: normal !important; text-transform: uppercase !important;
+        line-height: 28px !important; text-decoration: none; color: #005B99;
+        background: #fff; border: none; border-right: 1px solid #eee;
+        box-sizing: border-box;
     }
-    #mobile-favorites-sheet-footer .action-btn:last-child { border-right: none; }
-    #mobile-favorites-sheet-footer #mobile-fav-clear-btn { color: #c0392b; }
-    #mobile-favorites-sheet-footer .btn-sluiten { color: var(--svr-blue) !important; }
-    #mobile-favorites-sheet-footer .btn-sluiten i { color: var(--svr-blue) !important; }
+    .mobile-float-sheet .mfs-footer .action-btn:last-child { border-right: none; }
+    #mobile-favorites-sheet-footer #mobile-fav-clear-btn,
+    #mobile-filter-sheet-footer #mobile-filter-reset-btn { color: #c0392b !important; background: #fff !important; }
+    #mobile-filter-sheet-footer .btn-apply { color: #333 !important; background: #fff !important; }
+    #mobile-favorites-sheet-footer .btn-sluiten,
+    #mobile-filter-sheet-footer .btn-sluiten,
+    #mobile-detail-sheet-footer .btn-sluiten { color: var(--svr-blue) !important; background: #fff !important; }
     /* Reuse yellow tile style for both old and new favorites containers */
     #favorites-container .camping-card,
     #mobile-fav-list .camping-card {

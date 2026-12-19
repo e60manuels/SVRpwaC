@@ -29,17 +29,19 @@
 <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/regular.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/regular.min.css">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css">
     </noscript>
 
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.147" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.147" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.171" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.171" />
 </head>
 <body>
 
@@ -135,9 +137,22 @@
         <div class="mfs-header" id="mobile-favorites-sheet-header"></div>
         <div class="mfs-scroll mobile-favorites-scroll" id="mobile-favorites-scroll"></div>
         <div class="mfs-footer" id="mobile-favorites-sheet-footer">
-            <div class="camping-actions" style="margin:0;border-top:none;">
-                <a href="#" id="mobile-fav-clear-btn" class="action-btn" style="color:#c0392b;" onclick="window.clearFavorites(); return false;"><i class="fa-solid fa-trash"></i> Wis favorieten</a>
+            <div class="camping-actions">
+                <a href="#" id="mobile-fav-clear-btn" class="action-btn" onclick="window.clearFavorites(); return false;"><i class="fa-solid fa-trash"></i> Wis favorieten</a>
                 <a href="#" class="action-btn btn-sluiten" onclick="window.mobileFavoritesFloat&&window.mobileFavoritesFloat.close({silentHistory:false}); return false;"><i class="fa-solid fa-xmark"></i> SLUITEN</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter mobile floating sheet – shared pattern with favorites/detail -->
+    <div id="mobile-filter-sheet" class="mobile-float-sheet" aria-hidden="true">
+        <div class="mfs-header" id="mobile-filter-sheet-header"></div>
+        <div class="mfs-scroll mobile-filter-scroll" id="mobile-filter-scroll"></div>
+        <div class="mfs-footer" id="mobile-filter-sheet-footer">
+            <div class="camping-actions">
+                <a href="#" id="mobile-filter-reset-btn" class="action-btn" onclick="window.resetFilters(); return false;"><i class="fa-solid fa-trash"></i> Wis filters</a>
+                <a href="#" class="action-btn btn-apply" onclick="window.mobileFilterFloat&&window.mobileFilterFloat.applyAndClose(); return false;"><i class="fa-solid fa-check"></i> Toepassen</a>
+                <a href="#" class="action-btn btn-sluiten" onclick="window.mobileFilterFloat&&window.mobileFilterFloat.close({silentHistory:false}); return false;"><i class="fa-solid fa-xmark"></i> SLUITEN</a>
             </div>
         </div>
     </div>
@@ -181,9 +196,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.147"></script>
-    <script src="js/app.js?v=1.7.147"></script>
-    <script src="js/pwa_install.js?v=1.7.147"></script>
+<script src="js/config.js?v=1.7.171"></script>
+    <script src="js/app.js?v=1.7.171"></script>
+    <script src="js/pwa_install.js?v=1.7.171"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
