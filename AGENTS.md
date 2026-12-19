@@ -174,11 +174,36 @@ en dan het mobiele sheet juist níét toont.
 
 ### Architectuur
 - Statische PWA, geen build-stap, vanilla JS (jQuery voor een deel van de DOM)
-- Leaflet 1.9.4 + Leaflet.markercluster
+- Leaflet 1.9.4 + Leaflet.markercluster, `crossOrigin: true` op tileLayer
 - Backend: `https://svr-backend.e60-manuels.workers.dev`
-- Desktop split-screen: kaart links (60%), lijst/detail/filter rechts (40%); `isDesktopView()` = breedte ≥1024 én liggend
-- Mobiel: kaart altijd zichtbaar, lijst in het bottom sheet (`#mobile-sheet` / `#sheet-list`); overlays voor detail/filter/favorieten
-- Z-index-ondergrond mobiel: header 1000, actieknoppen 2000, sheet 900, backdrop 850, overlays 9995, install-banner 9999
+- Desktop: `isDesktopView()` = breedte ≥1024 én liggend (`window.innerWidth >= 1024 && innerHeight < innerWidth`), split-screen kaart 60% / lijst 40%, popup bij marker-tap
+- Mobiel: kaart altijd zichtbaar, lijst in bottom sheet `#mobile-sheet/#sheet-list`; floating sheets `#mobile-detail-sheet`, `#mobile-favorites-sheet`, `#mobile-filter-sheet` delen `.mobile-float-sheet` (yellow border, no backdrop), één footer-regel `.mobile-float-sheet .mfs-footer .action-btn` 28px/10px/600 uppercase
+- Shared origin `e60manuels.github.io`: B en C delen origin → cache-prefix `svr-pwa-c-*` vs `svr-pwa-b-*`, LS-namespace `svrc_*` (favorieten-key moet gescheiden blijven voor merge/publish samen)
+- Z-index mobiel: header 1000, acties 2000, sheet 900, backdrop 850, overlays 9995, banner 9999
+
+### Service Worker / Cache (v1.7.172+)
+- App cache `svr-pwa-c-vX`, tile cache `svr-pwa-c-tiles-v2` (CORS, geen opaque), max 600 entries FIFO via `trimTileCache()`
+- Tiles: `tile.openstreetmap.org` fetch `{mode:'cors'}`, alleen `response.ok && type cors/basic` cachen, fallback plain fetch niet cachen
+- Activate: delete oude `svr-pwa-c-v*`, delete `svr-pwa-c-tiles` (opaque 155 entries), trim tiles-v2
+- API: `/api/*` + `/api/images/*` network-only, nooit cachen; foto's komen live uit API
+- Update-route: `index.html` `updateViaCache:'none'` + `controllerchange`-reload + `version.json`-probe; `?v=` assets network-first
+
+### Branches & Publishing
+- `detail-sheet` = werkbranch, GitHub Pages moet `detail-sheet / (root)` zijn (https://e60manuels.github.io/SVRpwaC/)
+- `feature/mobile-bottom-sheet` = oudere non-floating state (v1.7.109), `main` = nog ouder; niet deployen tenzij expliciet
+- Nooit pushen naar `SVRpwa-backend`, nooit force-push, nooit `main` mergen/pushen zonder expliciet OK
+- Versie: `bump-version.ps1` synct `js/config.js`, `js/app.js:3`, `js/pwa_install.js`, `sw.js CACHE_NAME`, `index.html ?v=`, `version.json`
+
+### Local test workflow
+```bash
+python -m http.server 8001 --bind 0.0.0.0   # 0.0.0.0 nodig voor adb usb-tunnel, niet --bind localhost
+adb reverse tcp:8001 tcp:8001               # na elke USB-reconnect herhalen
+adb forward tcp:9222 localabstract:chrome_devtools_remote
+```
+Phone: `http://localhost:8001/`. Na branch-switch: sitegegevens wissen voor `localhost:8001` (Chrome ⋮ → Site-instellingen → Gegevens wissen / `chrome://inspect` → Clear storage) + hard reload, anders oude SW/app-cache toont floating terwijl je non-floating test. Versie check via help-overlay `v1.7.x`.
+
+### Never commit
+`sheet-movement-reference.md`, `*.fixed`, `tools/cdp_*.js`, `tools/probe*.js`, `tools/cdp_probe.py`, `storage_report*.json`, `screenshots/`, `svrpwac-inventaris/` – zie `.gitignore`.
 
 ---
 
@@ -190,13 +215,12 @@ python -m http.server 8001 --bind 0.0.0.0   # 0.0.0.0 is nodig voor de usb-tunne
 
 Open daarna `http://localhost:8001`.
 
-- **Lokale map:** `C:\Users\emanu\AndroidStudioProjects\SVRpwaC` (losse clone van `SVRpwa-backend`)
-- **Branch:** `feature/mobile-bottom-sheet`
-- **Git remote:** `origin` = https://github.com/e60manuels/SVRpwaC.git (sinds v1.7.97); er wordt niets gepusht naar `SVRpwa-backend`
-- **Productie:** gepubliceerd via GitHub Pages (legacy build, branch `feature/mobile-bottom-sheet`, pad `/`, HTTPS enforced): https://e60manuels.github.io/SVRpwaC/ — dit is de permanente URL op Android én iOS; de laptop hoeft er niet voor aan te staan. Een push naar die branch werkt de site bij (versiebump blijft nodig voor de SW-cache). `.nojekyll` in de root laat Jekyll de statische bestanden ongemoeid laten. De lokale `python http.server` + adb-tunnel blijft alleen de snelle testroute op Android.
-- **Deploy:** push naar `feature/mobile-bottom-sheet` (GitHub Pages publiceert automatisch vanaf die branch)
+- **Lokale map:** `C:\Users\emanu\AndroidStudioProjects\SVRpwaC`
+- **Git remote:** `origin` = https://github.com/e60manuels/SVRpwaC.git; nooit pushen naar `SVRpwa-backend`
+- **Productie:** GitHub Pages `detail-sheet / (root)` https://e60manuels.github.io/SVRpwaC/ – permanente URL; `.nojekyll` laat Jekyll bestanden ongemoeid
+- **Deploy:** push naar `detail-sheet`
 
-> Let op: B draait lokaal op poort 8000, C op 8001. Origins zijn dus lokaal gescheiden, maar `localStorage` en CacheStorage delen per origin — daarom hebben C-keys de `svrc_`-prefix en de SW-cache `svr-pwa-c-*`. Nu C óók op `e60manuels.github.io` draait (naast B) is die prefix net zo nodig, omdat beide dezelfde origin delen.
+> Let op: B op 8000, C op 8001. Lokaal gescheiden origin, maar op `github.io` zelfde origin → `svrc_*` + `svr-pwa-c-*` prefix nodig.
 
 ---
 
