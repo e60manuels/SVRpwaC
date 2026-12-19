@@ -12,20 +12,27 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 - **Eigen cache-prefix** (`svr-pwa-c` i.p.v. `svr-pwa-b`) én eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 - **Desktop blijft ongewijzigd**: split-screen kaart 60% / lijst 40%, popup bij marker-tap. Sheet alleen op mobiel (`!isDesktopView()`).
 
-## Status (bijgewerkt t/m v1.7.173 marker-tap slide replaces carousel-hint)
+## Status (bijgewerkt t/m v1.7.174 marker-tap slide distance-aware + nudge fix + logging)
 
-- v1.7.173 marker-tap slide replaces carousel-hint (branch detail-sheet):
-  Scope: ONLY direct `marker.on('click') -> selectCampingOnMobile({fromMarkerTap:true})` (cluster + top10 layers). `focusOnMarker(..., {mobileSelect:true})` (favorites, camping-name search) keeps old behavior incl hint. Already-active tap keeps peek-toggle, no slide.
-  Implementation (js/app.js, MOBILE_BOTTOM_SHEET IIFE only):
-    - New state: `markerSlideRaf/Token/PrevSnap/Active`, `suppressNextHint`, `pendingMarkerSlideCard/FromTap`, `window.__markerSlideActive/__suppressNextHint`.
-    - Helpers: `clearMarkerSlideFlags()` (always clears suppress+pending), `cancelMarkerSlide(restoreSnap)` (RAF cancel, restore scrollSnapType, clear flags), `markerTapSlideToCard(targetCard)` (prefers-reduced-motion -> instant; far distance: instant jump to idx-2 then RAF 380ms easeOutCubic to target, scroll-snap-type:none during anim, scrollLeft anim via auto, final exact target + snap restore).
-    - `selectCampingOnMobile(marker,obj,{fromMarkerTap})`: explicit fromMarkerTap param from marker click handler `marker.on('click', -> fromMarkerTap:true)`, `buildCampingMarker` updated. On new tap: cancel active slide immediate. setSelected + fitHalf + pending via `mobileSheet._setPendingMarkerSlide(card,true)` + `open('half')`. Vertical align only when !fromMarkerTap. Same-marker peek + flag clear.
-    - `applySnapSideEffects` half: if pending from tap -> after fit+selection, trigger `markerTapSlideToCard(pending)` via rAF once measurable (continuous: sheet rise then tiles slide, no gap); else `syncCarouselToCard`. Skip sync when markerSlideActive. Schedule hint only when no pending and no active slide. Flag hygiene: clear on peek/vol, finish, cancel, reduced-motion, start of any new selection, and when applySideEffects runs without pending.
-    - `scheduleCarouselHint()`: consumes one-shot `suppressNextHint` (flag -> clear + return, no hint for that marker selection). Also bails when `markerSlideActive`. Leave hint untouched for other triggers.
-    - `syncCarouselToCard`: early return when `markerSlideActive` so horizontal slide not overridden.
-    - Interruption: `#sheet-list` pointerdown/touchstart/wheel (capture) + new marker tap start -> `cancelMarkerSlide(true)` + snap restore, let new action win.
-  Verification checklist: nearby tap, 100+ away (jump 2 before then 380ms slide), rapid taps (cancel+new), tap during manual swipe/momentum (cancel), already-active (peek, no slide), prefers-reduced-motion (instant, no anim), top10 layer + cluster layer (focusOnMarker mobileSelect path untouched, hint preserved), regression: initial load, swipe from peek, manual swipe settle (onCarouselSettled), favorites/f camping-name search via focusOnMarker still show hint.
-  CSS: no layout change, no neighbor peeking (width calc(100vw-24px)), scroll-snap restored exactly on target; carousel-hint keyframes/classes kept per spec.
+- v1.7.174 marker-tap slide remaining nudge fix + distance-aware (branch detail-sheet):
+  Issue1 root cause (from [markerSlide] log): `markerTapSlideToCard` finished -> cleared `suppressNextHint` immediately via `clearMarkerSlideFlags()`. Restoring `scroll-snap-type` from `none` to `mandatory` triggers `scroll` -> debounced `onCarouselSettled` 140ms later. That settle called `scheduleCarouselHint()` after suppression already cleared, so hint scheduled 750ms later and played.
+  Fix lifecycle: slide no longer clears suppression on finish. New flags `markerSlideExpectSettle` + `markerSlideSuppressTimer` (fallback 1800ms). Flow: `selectCampingOnMobile fromMarkerTap` -> `cancelCarouselHint(false)` (kill pending hint timer) + `cancelMarkerSlide` (cancel active slide) -> `_setPendingMarkerSlide` sets `suppressNextHint=true` + `expectSettle=true` + starts 1800ms fallback timer. `applySnapSideEffects half` starts slide immediately when measurable (continuous). `markerTapSlideToCard` keeps suppression on finish (does NOT clear), sets expectSettle true, finishes -> restores snap -> scroll triggers `scheduleCarouselSettled` -> `onCarouselSettled` now ignores while `markerSlideActive`, and when `expectSettle && suppressNextHint` consumes suppression as "marker-slide settle expected -> no hint", clears timer/flags, returns early with only fit+selection (no hint scheduling). `scheduleCarouselHint()` also bails when slide active OR when suppress+expectSettle (lifecycle awaiting settle). Programmatic scrolls no longer treated as user swipe. Pending hint timer killed at marker-tap entry via `_cancelHint`. Logging added `[markerSlide]` for slide start/jump/finish, onCarouselSettled received/consumed, scheduleHint suppressed/scheduled, flag set/cleared.
+  Issue2 distance-aware slide (same scope fromMarkerTap):
+    - Computes `curIdx=nearestCarouselIndex()`, `targetIdx=carouselCards().indexOf(target)`, `d=|targetIdx-curIdx|`, `dir=sign(target-targetIdx)`.
+    - d=0: no slide (already-active peek).
+    - d=1: no jump, animate exactly 1 tile from current to target, 300ms easeOutCubic.
+    - d=2,3: no jump, animate directly from current to target, 380ms (d=2), 420ms (d=3).
+    - d>3: instant jump auto to `targetIdx-2` if target right (dir>0) or `targetIdx+2` if left, clamped to [0,len-1], never past target, then animate last 2 tiles (or fewer if edge-clamped). Duration 380ms for 2-tile runway, 420ms fallback. Exact final `scrollLeft=target`, snap restored.
+  Implementation (js/app.js MOBILE_BOTTOM_SHEET IIFE + selectCampingOnMobile):
+    - State extended: `markerSlideExpectSettle`, `markerSlideSuppressTimer`, `MARKER_SLIDE_LOG=true`, `mlog()`.
+    - Helpers: `clearMarkerSlideFlags(immediate)`, `scheduleMarkerSlideSuppressTimeout()`, `cancelMarkerSlide()`, `markerTapSlideToCard()` rewritten distance-aware, `cancelCarouselHint` exported as `window.SVR_CANCEL_CAROUSEL_HINT`.
+    - `onCarouselSettled()` early ignore when markerSlideActive, consume expected settle.
+    - `selectCampingOnMobile` fromMarkerTap: cancel hint+slide, log already-active, pending set with suppression+expectSettle.
+    - `window.mobileSheet` API extended `_cancelHint`.
+  Logging temporary: `MARKER_SLIDE_LOG=true` – must be set false / removed after verification.
+  Version 1.7.174.
+
+- v1.7.173 marker-tap slide replaces carousel-hint (branch detail-sheet): ...
 
 - v1.7.135 filter closing re-opens fav fix (branch detail-sheet, live-verified via ADB CDP ws://localhost:9222):
   Bug: open Favorites (pushState fav) then open Filter (was pushState filter → stack map→fav→filter). Closing filter via history.back() → onpopstate view=favorites re-opens fav sheet – user saw unexpected fav after filter close.

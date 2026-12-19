@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.173"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.174"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1748,9 +1748,12 @@ window.hideFilterOverlay = function() {
     // lijst is een dimming nuttig, want dan is de lijst het scherm.
     const BACKDROP_SNAPS = ['vol'];
 
-    // Marker-tap slide-only state (v1.7.173): scroll-snap conflict avoidance + hint suppression
+    // Marker-tap slide-only state (v1.7.174): scroll-snap conflict avoidance + hint suppression
     let markerSlideRaf = 0, markerSlideToken = 0, markerSlidePrevSnap = '', markerSlideActive = false;
     let suppressNextHint = false, pendingMarkerSlideCard = null, pendingMarkerSlideFromTap = false;
+    let markerSlideExpectSettle = false, markerSlideSuppressTimer = 0;
+    var MARKER_SLIDE_LOG = true;
+    function mlog(){ try { if (MARKER_SLIDE_LOG) console.log.apply(console, ['[markerSlide]'].concat([].slice.call(arguments))); } catch (e) {} }
 
     let state = 'peek';           // huidige snap (op desktop onzichtbaar via CSS)
     let lastOpenSnap = 'peek';    // onthouden voor herstel na detail
@@ -2145,42 +2148,40 @@ window.hideFilterOverlay = function() {
                 listEl.querySelector('.sheet-item-active') || firstVisibleCard();
             var hasPendingSlide = !!(pendingMarkerSlideCard && pendingMarkerSlideCard.isConnected && pendingMarkerSlideFromTap);
             if (card && card.isConnected) {
-                // Altijd een actieve tegel in de tussenstand: de selectie
-                // voor deze tegel opnieuw vastzetten (gele pin + rand +
-                // driehoeken). Zonder dit kwam de rand pas terug na de
-                // eerste horizontale veeg, omdat alleen de settle-handler
-                // de selectie bijwerkte. In 'peek' blijft de selectie bewust
-                // gewist (lijst onzichtbaar, geen pin).
                 if (typeof window.syncMobileSelectionForCard === 'function') {
                     window.syncMobileSelectionForCard(card);
                 }
                 fitHalfToCard(card);
                 if (hasPendingSlide) {
-                    // Marker-tap slide: start after vertical settle so sheet height measurable,
-                    // but feels continuous. pending set by selectCampingOnMobile with fromMarkerTap.
                     var slideCard = pendingMarkerSlideCard.isConnected ? pendingMarkerSlideCard : card;
                     pendingMarkerSlideCard = null;
                     pendingMarkerSlideFromTap = false;
-                    // Try immediate if measurable, else tick via rAF – avoids pause
+                    mlog('applySnapSideEffects half hasPendingSlide true, card id', slideCard && slideCard.getAttribute('data-camping-id'));
+                    cancelCarouselHint(false);
                     if (listEl.scrollWidth > listEl.clientWidth + 1 && slideCard.isConnected) {
-                        try { markerTapSlideToCard(slideCard); } catch (e) { clearMarkerSlideFlags(); }
+                        try { markerTapSlideToCard(slideCard); } catch (e) { mlog('markerTapSlideToCard throw', e && e.message); clearMarkerSlideFlags(); }
                     } else {
                         (function(sc){
                             requestAnimationFrame(function(){
-                                try { if (listEl && listEl.scrollWidth > listEl.clientWidth + 1) markerTapSlideToCard(sc); else { syncCarouselToCard(sc, false); clearMarkerSlideFlags(); } } catch (e) { clearMarkerSlideFlags(); }
+                                try { if (listEl && listEl.scrollWidth > listEl.clientWidth + 1) markerTapSlideToCard(sc); else { syncCarouselToCard(sc, false); clearMarkerSlideFlags(false); /* keep suppress for settle */ if (!markerSlideActive && !markerSlideExpectSettle) { clearMarkerSlideFlags(); scheduleCarouselHint(); } } } catch (e) { mlog('rAF slide throw', e && e.message); clearMarkerSlideFlags(); }
                             });
                         })(slideCard);
                     }
                 } else {
                     syncCarouselToCard(card, false);
-                    // No pending marker slide: clear leaked one-shot flags so later hints not suppressed
-                    if (!markerSlideActive) clearMarkerSlideFlags();
+                    if (!markerSlideActive && !markerSlideExpectSettle && !suppressNextHint) {
+                        // No pending marker slide: safe to clear, but not during marker lifecycle
+                        clearMarkerSlideFlags();
+                    }
                 }
             }
-            if (!hasPendingSlide && !markerSlideActive) {
+            if (!hasPendingSlide && !markerSlideActive && !markerSlideExpectSettle && !suppressNextHint) {
                 scheduleCarouselHint();
+            } else {
+                mlog('applySnapSideEffects half skip scheduleHint', {hasPending: hasPendingSlide, slideActive: markerSlideActive, expectSettle: markerSlideExpectSettle, suppress: suppressNextHint});
             }
         } else {
+            if (snap === 'peek' || snap === 'vol') { mlog('applySnapSideEffects', snap, 'cancel hint+slide'); }
             cancelCarouselHint(false);
             cancelMarkerSlide(true);
             clearMarkerSlideFlags();
@@ -2295,12 +2296,24 @@ window.hideFilterOverlay = function() {
         return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
 
-    function clearMarkerSlideFlags() {
+    function clearMarkerSlideFlags(immediate) {
+        if (markerSlideSuppressTimer) { try { clearTimeout(markerSlideSuppressTimer); } catch (e) {} markerSlideSuppressTimer = 0; }
+        if (immediate === false) return;
         suppressNextHint = false;
+        markerSlideExpectSettle = false;
         pendingMarkerSlideCard = null;
         pendingMarkerSlideFromTap = false;
-        try { window.__markerSlideActive = false; } catch (e) {}
-        try { window.__suppressNextHint = false; } catch (e) {}
+        try { window.__markerSlideActive = false; window.__suppressNextHint = false; } catch (e) {}
+    }
+
+    function scheduleMarkerSlideSuppressTimeout() {
+        if (markerSlideSuppressTimer) { try { clearTimeout(markerSlideSuppressTimer); } catch (e) {} }
+        markerSlideSuppressTimer = setTimeout(function(){
+            markerSlideSuppressTimer = 0;
+            if (suppressNextHint) { mlog('suppress timeout fallback clearing'); }
+            suppressNextHint = false; markerSlideExpectSettle = false;
+            try { window.__suppressNextHint = false; } catch (e) {}
+        }, 1800);
     }
 
     function cancelMarkerSlide(restoreSnap) {
@@ -2313,21 +2326,34 @@ window.hideFilterOverlay = function() {
         markerSlideActive = false;
         markerSlidePrevSnap = '';
         try { window.__markerSlideActive = false; } catch (e) {}
-        // Always clear one-shot hint suppression on cancel – never leak
+        if (markerSlideSuppressTimer) { try { clearTimeout(markerSlideSuppressTimer); } catch (e) {} markerSlideSuppressTimer = 0; }
+        mlog('slide cancel');
         suppressNextHint = false;
+        markerSlideExpectSettle = false;
         pendingMarkerSlideCard = null;
         pendingMarkerSlideFromTap = false;
         try { window.__suppressNextHint = false; } catch (e) {}
     }
 
     function markerTapSlideToCard(targetCard) {
-        if (!targetCard || !listEl || !targetCard.isConnected) { clearMarkerSlideFlags(); return; }
+        if (!targetCard || !listEl || !targetCard.isConnected) { mlog('slide abort no card'); clearMarkerSlideFlags(); return; }
         if (!carouselIsHorizontal()) { syncCarouselToCard(targetCard, false); clearMarkerSlideFlags(); return; }
+
+        var cards = carouselCards();
+        var targetIdx = cards.indexOf(targetCard);
+        if (targetIdx < 0) { mlog('slide abort card not in list'); syncCarouselToCard(targetCard, false); clearMarkerSlideFlags(); return; }
+
+        var curIdx = nearestCarouselIndex();
+        if (curIdx < 0) curIdx = 0;
+        var d = Math.abs(targetIdx - curIdx);
+        var dir = (targetIdx - curIdx) >= 0 ? 1 : -1;
         var targetPos = carouselTargetForCard(targetCard);
         var curPos = carouselScrollPos();
-        if (Math.abs(curPos - targetPos) < 8) { clearMarkerSlideFlags(); syncCarouselToCard(targetCard, false); return; }
+
+        if (d === 0 || Math.abs(curPos - targetPos) < 8) { mlog('slide skip d=0 curIdx', curIdx, 'targetIdx', targetIdx); clearMarkerSlideFlags(); syncCarouselToCard(targetCard, false); return; }
 
         if (prefersReducedMotion()) {
+            mlog('slide reduced-motion instant', {curIdx: curIdx, targetIdx: targetIdx, d: d});
             cancelCarouselHint(false);
             cancelMarkerSlide(false);
             listEl.scrollTo({ left: targetPos, behavior: 'auto' });
@@ -2335,17 +2361,28 @@ window.hideFilterOverlay = function() {
             return;
         }
 
-        var cards = carouselCards();
-        var targetIdx = cards.indexOf(targetCard);
-        if (targetIdx < 0) { syncCarouselToCard(targetCard, false); clearMarkerSlideFlags(); return; }
+        // Issue 2: distance-aware
+        var startIdx, startPos, didJump = false;
+        if (d === 1) { startIdx = curIdx; startPos = carouselTargetForCard(cards[startIdx]); }
+        else if (d <= 3) { startIdx = curIdx; startPos = carouselTargetForCard(cards[startIdx]); }
+        else {
+            // d>3: jump 2 tiles before target on approach side, clamped
+            var jumpIdx = dir > 0 ? targetIdx - 2 : targetIdx + 2;
+            jumpIdx = Math.max(0, Math.min(cards.length - 1, jumpIdx));
+            // never jump past target in wrong direction
+            if (dir > 0 && jumpIdx > targetIdx) jumpIdx = targetIdx;
+            if (dir < 0 && jumpIdx < targetIdx) jumpIdx = targetIdx;
+            startIdx = jumpIdx;
+            startPos = carouselTargetForCard(cards[startIdx]);
+            didJump = true;
+        }
 
-        var jumpIdx = Math.max(0, targetIdx - 2);
-        var jumpPos = carouselTargetForCard(cards[jumpIdx]);
         cancelCarouselHint(false);
         cancelMarkerSlide(false);
-        // One-shot hint suppression for this marker-tap slide – consumed by scheduleCarouselHint
         suppressNextHint = true;
+        markerSlideExpectSettle = true;
         try { window.__suppressNextHint = true; } catch (e) {}
+        scheduleMarkerSlideSuppressTimeout();
 
         markerSlidePrevSnap = listEl.style.scrollSnapType || '';
         listEl.style.scrollSnapType = 'none';
@@ -2353,23 +2390,33 @@ window.hideFilterOverlay = function() {
         try { window.__markerSlideActive = true; } catch (e) {}
         var token = ++markerSlideToken;
 
-        if (Math.abs(curPos - jumpPos) > 8) {
-            listEl.scrollTo({ left: jumpPos, behavior: 'auto' });
-            curPos = jumpPos;
+        if (didJump && Math.abs(curPos - startPos) > 1) {
+            mlog('slide jump', {curIdx: curIdx, targetIdx: targetIdx, d: d, dir: dir, jumpIdx: startIdx, from: Math.round(curPos), to: Math.round(startPos)});
+            listEl.scrollTo({ left: startPos, behavior: 'auto' });
         }
 
-        var startPos = jumpPos;
         var distance = targetPos - startPos;
+        var tilesAnimated = (didJump ? 2 : d);
+        // clamp if near edges
         if (Math.abs(distance) < 1) {
+            mlog('slide negligible distance after jump', {tilesAnimated: tilesAnimated});
             listEl.scrollTo({ left: targetPos, behavior: 'auto' });
-            listEl.style.scrollSnapType = markerSlidePrevSnap;
+            try { listEl.style.scrollSnapType = markerSlidePrevSnap; } catch (e) {}
             markerSlideActive = false;
-            try { window.__markerSlideActive = false; } catch (e) {}
-            clearMarkerSlideFlags();
+            markerSlidePrevSnap = '';
+            // keep suppression for settle that follows snap restore
+            mlog('slide finish negligible -> expect settle, suppression kept');
             return;
         }
 
-        var dur = 380;
+        var dur = 300;
+        if (tilesAnimated === 1) dur = 300;
+        else if (tilesAnimated === 2) dur = 380;
+        else if (tilesAnimated === 3) dur = 420;
+        else dur = 420; // fallback for edge clamp <2 runway
+
+        mlog('slide start', {curIdx: curIdx, targetIdx: targetIdx, d: d, dir: dir, didJump: didJump, startIdx: startIdx, tilesAnimated: tilesAnimated, dur: dur, from: Math.round(startPos), to: Math.round(targetPos)});
+
         var t0 = performance.now();
         function easeOutCubic(t) { var t1 = t - 1; return t1 * t1 * t1 + 1; }
         function step(now) {
@@ -2388,7 +2435,8 @@ window.hideFilterOverlay = function() {
                 markerSlidePrevSnap = '';
                 markerSlideRaf = 0;
                 try { window.__markerSlideActive = false; } catch (e) {}
-                clearMarkerSlideFlags();
+                // DO NOT clear suppression here – let expected settle consume it, fallback timeout clears
+                mlog('slide finish -> expect settle', {targetIdx: targetIdx, pos: Math.round(targetPos), suppressKept: suppressNextHint, expectSettle: markerSlideExpectSettle});
             }
         }
         markerSlideRaf = requestAnimationFrame(step);
@@ -2416,8 +2464,30 @@ window.hideFilterOverlay = function() {
     }
 
     function onCarouselSettled() {
+        // Marker-tap slide programmatic scrolls must not be treated as user swipe
+        if (markerSlideActive) { mlog('onCarouselSettled ignored - slide active'); return; }
         if (carouselHintPlaying) return;
         if (state !== 'half' || !listEl) return;
+
+        if (markerSlideExpectSettle && suppressNextHint) {
+            // this is the settle after marker slide finish – consume suppression, no hint
+            mlog('onCarouselSettled marker-slide expected -> consuming suppression, no hint', {suppress: suppressNextHint});
+            suppressNextHint = false;
+            markerSlideExpectSettle = false;
+            try { window.__suppressNextHint = false; } catch (e) {}
+            if (markerSlideSuppressTimer) { try { clearTimeout(markerSlideSuppressTimer); } catch (e) {} markerSlideSuppressTimer = 0; }
+            const cards = carouselCards();
+            if (cards.length) {
+                const idx = nearestCarouselIndex();
+                const card = cards[Math.max(0, idx)];
+                if (card) {
+                    fitHalfToCard(card);
+                    if (typeof window.syncMobileSelectionForCard === 'function') window.syncMobileSelectionForCard(card);
+                }
+            }
+            return;
+        }
+
         const cards = carouselCards();
         if (!cards.length) return;
         const idx = nearestCarouselIndex();
@@ -2427,6 +2497,7 @@ window.hideFilterOverlay = function() {
         if (typeof window.syncMobileSelectionForCard === 'function') {
             window.syncMobileSelectionForCard(card);
         }
+        mlog('onCarouselSettled normal -> schedule hint', {idx: idx});
         // Ook vanuit de settle plannen (niet alleen vanuit applySnap): zo
         // speelt de hint ook als 'half' zonder actieve tegel binnenkwam en
         // de selectie pas bij deze settle is bijgewerkt.
@@ -2478,7 +2549,9 @@ window.hideFilterOverlay = function() {
         if (restorePos && wasPlaying && listEl) {
             listEl.scrollTo({ left: carouselHintStartPos, behavior: 'auto' });
         }
+        try { window.SVR_CANCEL_CAROUSEL_HINT = cancelCarouselHint; } catch (e) {}
     }
+    try { window.SVR_CANCEL_CAROUSEL_HINT = cancelCarouselHint; } catch (e) {}
 
     function playCarouselHint(retriesDone) {
         carouselHintTimer = 0;
@@ -2536,10 +2609,24 @@ window.hideFilterOverlay = function() {
     }
 
     function scheduleCarouselHint() {
-        if (suppressNextHint) { suppressNextHint = false; try { window.__suppressNextHint = false; } catch (e) {} pendingMarkerSlideCard = null; pendingMarkerSlideFromTap = false; return; }
-        if (markerSlideActive) return;
+        if (markerSlideActive) { mlog('scheduleCarouselHint blocked - slide active', {suppress: suppressNextHint}); return; }
+        if (suppressNextHint) {
+            if (markerSlideExpectSettle) {
+                // keep suppressed until expected settle is consumed, plus fallback already scheduled
+                mlog('scheduleCarouselHint suppressed (marker-slide lifecycle, awaiting settle)');
+                return;
+            }
+            mlog('scheduleCarouselHint suppressed one-shot consuming');
+            suppressNextHint = false;
+            try { window.__suppressNextHint = false; } catch (e) {}
+            pendingMarkerSlideCard = null;
+            pendingMarkerSlideFromTap = false;
+            if (markerSlideSuppressTimer) { try { clearTimeout(markerSlideSuppressTimer); } catch (e) {} markerSlideSuppressTimer = 0; }
+            return;
+        }
         if (carouselHintPlaying) return;
         if (carouselHintTimer) clearTimeout(carouselHintTimer);
+        mlog('scheduleCarouselHint scheduling playCarouselHint in 750ms');
         carouselHintTimer = setTimeout(function () { playCarouselHint(0); }, 750);
     }
 
@@ -3058,10 +3145,20 @@ window.hideFilterOverlay = function() {
         isStatic: function () { return SHEET_STATIC; },
         getState: function () { return state; },
         // marker-tap slide helpers (scoped to marker tap only)
-        _setPendingMarkerSlide: function(card, fromTap){ pendingMarkerSlideCard = card; pendingMarkerSlideFromTap = !!fromTap; if (fromTap) { suppressNextHint = true; try { window.__suppressNextHint = true; } catch (e) {} } },
+        _setPendingMarkerSlide: function(card, fromTap){
+            pendingMarkerSlideCard = card; pendingMarkerSlideFromTap = !!fromTap;
+            if (fromTap) {
+                suppressNextHint = true; markerSlideExpectSettle = true;
+                try { window.__suppressNextHint = true; } catch (e) {}
+                mlog('setPending fromMarkerTap true -> suppress set, expectSettle true', card && card.getAttribute('data-camping-id'));
+                try { if (window.SVR_CANCEL_CAROUSEL_HINT) window.SVR_CANCEL_CAROUSEL_HINT(); } catch (e) {}
+                scheduleMarkerSlideSuppressTimeout();
+            }
+        },
         _clearMarkerSlideFlags: function(){ clearMarkerSlideFlags(); },
         _cancelMarkerSlide: function(restore){ cancelMarkerSlide(restore); },
-        _markerSlideToCard: function(card){ markerTapSlideToCard(card); }
+        _markerSlideToCard: function(card){ markerTapSlideToCard(card); },
+        _cancelHint: function(){ try { cancelCarouselHint(false); mlog('cancelHint called'); } catch (e) {} }
     };
 })();
 
@@ -5909,6 +6006,7 @@ function selectCampingOnMobile(marker, obj, optsIn) {
     if (selectedCampingMarker === marker) {
         try { if (window.mobileSheet && window.mobileSheet._cancelMarkerSlide) window.mobileSheet._cancelMarkerSlide(true); } catch (e) {}
         try { if (window.mobileSheet && window.mobileSheet._clearMarkerSlideFlags) window.mobileSheet._clearMarkerSlideFlags(); } catch (e) {}
+        try { console.log('[markerSlide] already-active tap -> peek'); } catch (e) {}
         window.clearSelectedCamping();
         window.mobileSheet.open('peek');
         return;
@@ -5916,6 +6014,7 @@ function selectCampingOnMobile(marker, obj, optsIn) {
 
     // New marker tap while slide active -> cancel immediately so new action takes precedence
     try { if (window.mobileSheet && window.mobileSheet._cancelMarkerSlide) window.mobileSheet._cancelMarkerSlide(true); } catch (e) {}
+    try { if (fromMarkerTap && window.mobileSheet && window.mobileSheet._cancelHint) window.mobileSheet._cancelHint(); } catch (e) {}
 
     var selectedCard = setSelectedCamping(marker);
     var sheetList = document.getElementById('sheet-list');
