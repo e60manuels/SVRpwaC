@@ -3022,7 +3022,7 @@ body.sheet-half #sheet-list .camping-card {
     #mobile-favorites-sheet-footer,
     #mobile-filter-sheet-footer,
     #mobile-detail-sheet-footer {
-        flex: 0 0 auto; background: #fff; border-top: 1px solid #eee;
+        flex: 0 0 auto; background: #fff; border-top: 1px solid #999;
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     #mobile-favorites-sheet-footer .camping-actions,
@@ -3044,7 +3044,9 @@ body.sheet-half #sheet-list .camping-card {
     .mobile-float-sheet .mfs-footer .action-btn:last-child { border-right: none; }
     #mobile-favorites-sheet-footer #mobile-fav-clear-btn,
     #mobile-filter-sheet-footer #mobile-filter-reset-btn { color: #c0392b !important; background: #fff !important; }
-    #mobile-filter-sheet-footer { background: #FFF4CC; padding-top: 10px; }
+    #mobile-favorites-sheet-footer,
+    #mobile-filter-sheet-footer,
+    #mobile-detail-sheet-footer { background: #FFF4CC; padding-top: 5px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); border-bottom: 1px solid #999; }
     #mobile-filter-sheet-footer .btn-apply { color: var(--svr-green) !important; background: #fff !important; }
     #mobile-favorites-sheet-footer .btn-sluiten,
     #mobile-filter-sheet-footer .btn-sluiten,
@@ -3065,9 +3067,7 @@ body.sheet-half #sheet-list .camping-card {
     /* Footer = tile actions, fixed bottom */
     #mobile-detail-sheet-footer {
         flex: 0 0 auto;
-        background: #fff;
-        border-top: 1px solid #eee;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        border-top: 1px solid #999;
     }
     #mobile-detail-sheet-footer .camping-actions {
         display: flex; margin: 0; border-top: none; background: #fff;

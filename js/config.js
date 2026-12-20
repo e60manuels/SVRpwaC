@@ -13,4 +13,4 @@ function resolveApiBase() {
 
 const API_BASE = resolveApiBase();
 window.API_BASE = API_BASE;
-window.SVR_PWA_VERSION = '1.7.185';
+window.SVR_PWA_VERSION = '1.7.191';
