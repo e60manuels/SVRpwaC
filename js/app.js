@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.181"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.184"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -1184,6 +1184,8 @@ window.hideFilterOverlay = function() {
             // Close old overlay path, open new float
             try{ var fl=document.getElementById('svr-filter-overlay'); if(fl){ fl.classList.remove('open'); fl.style.transform=''; fl.style.transition=''; } }catch(e){}
             try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
+            // close detail float if open (filter over detail) – silentHistory voorkomt history.back() in finishClose die de Filter-entry zou poppen
+            try { if(window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) window.mobileDetailFloat.close({silentHistory:true}); } catch(e){}
             var st2 = history.state;
             if (wasFavFloatOpen || (st2 && (st2.view === 'favorites' || st2.view === 'filters'))) {
                 history.replaceState({ view: 'filters' }, "");
@@ -3363,6 +3365,7 @@ window.hideFilterOverlay = function() {
     function qs(id){return document.getElementById(id);}
     var floatEl=null, scrollEl=null, headerEl=null, footerEl=null;
     var isOpen=false, currentId=null, tileRect=null, savedScrollPos=0, activeTileId=null, activeAnim=null, animGen=0, tileCardRef=null;
+    var closing=false, lastCloseId=null, lastCloseAt=0;
     var pointerId=null, startY=0, currentDY=0, dragFrame=0, velSamples=[], dragActive=false;
     var lastTileMeta=null; // {name,city,dist,isFav,lat,lng,safeName,hasKaart}
     function ensureEls(){
@@ -3438,7 +3441,7 @@ window.hideFilterOverlay = function() {
         if(footerEl) footerEl.innerHTML='';
         fullyRestoreTile();
         document.body.classList.remove('detail-sheet-open');
-        isOpen=false; currentId=null; tileRect=null; tileCardRef=null; lastTileMeta=null;
+        isOpen=false; closing=false; currentId=null; tileRect=null; tileCardRef=null; lastTileMeta=null;
         if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
     }
 
@@ -3494,7 +3497,8 @@ window.hideFilterOverlay = function() {
       try{
         if(isDesktop()) return false;
         if(!ensureEls()) return false;
-        if(isOpen && currentId===objectId) return true;
+        if(isOpen && currentId===objectId && !closing) return true;
+        closing=false;
         cancelAnim(); fullyRestoreTile(); clearFloatStyles();
         currentId=objectId; var id=objectId;
         var tileCard=getTileCard(id);
@@ -3674,6 +3678,7 @@ window.hideFilterOverlay = function() {
 
     function closeFloating(opts){
         opts=opts||{}; if(!ensureEls()) return; if(!isOpen){ fullyRestoreTile(); return; }
+        closing=true; lastCloseId=currentId; lastCloseAt=Date.now();
         cancelAnim(); dragActive=false; pointerId=null;
         var duration=280; var gen=animGen;
         if(tileCardRef){ try{ tileCardRef.style.visibility=''; }catch(e){} }
@@ -3694,7 +3699,7 @@ window.hideFilterOverlay = function() {
             if(headerEl) headerEl.innerHTML=''; if(footerEl) footerEl.innerHTML='';
             fullyRestoreTile();
             document.body.classList.remove('detail-sheet-open');
-            isOpen=false;
+            isOpen=false; closing=false;
             try{ var _bd=document.getElementById('svr-filter-backdrop'); if(_bd){ _bd.classList.remove('open'); _bd.style.display='none'; _bd.style.opacity=''; _bd.style.transform=''; } }catch(e){}
             if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
             try{
@@ -3756,7 +3761,7 @@ window.hideFilterOverlay = function() {
         });
     }
 
-    window.mobileDetailFloat={open:openFloating, close:function(o){closeFloating(o||{});}, hideImmediate:hideFloatImmediate, isOpen:function(){return isOpen;}, getId:function(){return currentId;}, computeHalf:computeFull, computeFull:computeFull, computeDetailSize:computeDetailSize};
+    window.mobileDetailFloat={open:openFloating, close:function(o){closeFloating(o||{});}, hideImmediate:hideFloatImmediate, isOpen:function(){return isOpen;}, getId:function(){return currentId;}, wasRecentlyClosed:function(id){ return !!(id && lastCloseId===id && (Date.now()-lastCloseAt)<30000); }, computeHalf:computeFull, computeFull:computeFull, computeDetailSize:computeDetailSize};
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initEvents); else initEvents();
 })();
 
@@ -4414,7 +4419,6 @@ function applyState(state) {
         case 'detail':
             isListView = false;
             if (!isDesktop) {
-                $('#detail-container').show(); // Ensure visible, but showSVRDetailPage handles the 'open' class
                 if (window.mobileSheet) window.mobileSheet.collapse();
             }
             break;
@@ -4781,9 +4785,13 @@ window.onpopstate = (e) => {
             if (existingFav && existingFav.classList.contains('open')) {
                 try { existingFav.classList.remove('open'); existingFav.style.transform=''; existingFav.style.transition=''; } catch(e){}
             }
-            backdrop.style.display = 'block';
-            filterOverlay.classList.add('open');
-            backdrop.classList.add('open');
+            if (window.mobileFilterFloat && window.mobileFilterFloat.open) {
+                window.mobileFilterFloat.open();
+            } else {
+                backdrop.style.display = 'block';
+                filterOverlay.classList.add('open');
+                backdrop.classList.add('open');
+            }
         } else {
             if (filterOverlay && filterOverlay.classList.contains('open')) {
                 window.hideFilterOverlay();
@@ -4829,28 +4837,58 @@ window.onpopstate = (e) => {
 
         // Handle Detail View
         if (e.state.view === 'detail' && e.state.objectId) {
-            if (window.parent !== window) {
-                window.parent.postMessage({ type: 'svr-nav', panel: 'detail', open: true }, '*');
+            // Mobiel: opening via floating sheet gebruiken; de oude fullscreen
+            // detail mag hier nooit meer openen. Een verlate popstate naar deze
+            // net-gesloten camping wordt overgeslagen (entry -> map) zodat het
+            // sheet gesloten blijft.
+            if (window.mobileDetailFloat && window.mobileDetailFloat.wasRecentlyClosed && window.mobileDetailFloat.wasRecentlyClosed(e.state.objectId)) {
+                try { history.replaceState({ view: 'map' }, "", window.location.pathname + window.location.search); } catch(e) {}
+                if (splashScreen) splashScreen.classList.add('hide');
+                detailSheet.classList.remove('open');
+                detailOverlay.classList.remove('open');
+                if (window.syncSharedBackdrop) window.syncSharedBackdrop();
+                if (window.mobileSheet) window.mobileSheet.restoreState();
+                return;
             }
-            // Show splash and start typewriter effect
-            if (splashScreen) {
-                splashScreen.classList.remove('hide');
-                typewriterEffect('detail-splash-text', 'Kamperen bij de boer');
-                 // Clear actual content area, but don't remove splash
-                const elementsToClear = Array.from(detailSheet.children).filter(el => el.id !== 'detail-splash');
-                elementsToClear.forEach(el => el.remove());
+            if (isDesktopView()) {
+                if (window.parent !== window) {
+                    window.parent.postMessage({ type: 'svr-nav', panel: 'detail', open: true }, '*');
+                }
+                if (splashScreen) {
+                    splashScreen.classList.remove('hide');
+                    typewriterEffect('detail-splash-text', 'Kamperen bij de boer');
+                    const elementsToClear = Array.from(detailSheet.children).filter(el => el.id !== 'detail-splash');
+                    elementsToClear.forEach(el => el.remove());
+                }
+                if (backdrop) {
+                    backdrop.style.display = 'block';
+                    setTimeout(() => backdrop.classList.add('open'), 10);
+                }
+                detailOverlay.style.display = 'block';
+                setTimeout(() => {
+                    detailOverlay.classList.add('open');
+                    detailSheet.classList.add('open');
+                    renderDetail(e.state.objectId);
+                }, 10);
+            } else if (window.mobileDetailFloat && window.mobileDetailFloat.open) {
+                if (window.parent !== window) {
+                    window.parent.postMessage({ type: 'svr-nav', panel: 'detail', open: true }, '*');
+                }
+                if (splashScreen) splashScreen.classList.add('hide');
+                window.mobileDetailFloat.open(e.state.objectId);
+            } else {
+                // Geen floating beschikbaar: oude sheet blijft alleen als allerlaatste terugval
+                if (backdrop) {
+                    backdrop.style.display = 'block';
+                    setTimeout(() => backdrop.classList.add('open'), 10);
+                }
+                detailOverlay.style.display = 'block';
+                setTimeout(() => {
+                    detailOverlay.classList.add('open');
+                    detailSheet.classList.add('open');
+                    renderDetail(e.state.objectId);
+                }, 10);
             }
-
-            if (backdrop) {
-                backdrop.style.display = 'block';
-                setTimeout(() => backdrop.classList.add('open'), 10);
-            }
-            detailOverlay.style.display = 'block';
-            setTimeout(() => {
-                detailOverlay.classList.add('open');
-                detailSheet.classList.add('open'); // This will trigger the slide up animation
-                renderDetail(e.state.objectId); // This will fetch content and hide splash
-            }, 10);
         } else if (e.state.view === 'list' || e.state.view === 'map') {
             if (detailOverlay.classList.contains('open') && window.parent !== window) {
                 window.parent.postMessage({ type: 'svr-nav', panel: 'detail', open: false }, '*');
