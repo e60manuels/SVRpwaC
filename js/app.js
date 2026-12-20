@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.176"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.177"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -242,6 +242,7 @@ function getCampingNameMatches(q) {
     async function loadLocations() {
         try {
             const res = await fetch('assets/Woonplaatsen_in_Nederland.csv');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
             const text = await res.text();
             const lines = text.split('\n');
             window.allLocations = lines.slice(1).map(line => {

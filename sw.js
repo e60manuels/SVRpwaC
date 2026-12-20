@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.176';
+const CACHE_NAME = 'svr-pwa-c-v1.7.177';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles-v2';
 const OLD_MAP_CACHE = 'svr-pwa-c-tiles';
 const MAX_TILE_ENTRIES = 600;
@@ -15,6 +15,8 @@ const ASSETS_TO_CACHE = [
   './js/leaflet.markercluster.js',
   './js/pwa_install.js',
   './fonts/befalow.ttf',
+  './manifest.json',
+  './assets/Woonplaatsen_in_Nederland.csv',
   './icons/icon-192.webp',
   './icons/icon-512.png',
   './icons/logo-svr-DolVLS-h.svg',
@@ -147,7 +149,14 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((response) => {
-      return response || fetch(event.request).catch((error) => {
+      if (response) return response;
+      return fetch(event.request).then((networkResponse) => {
+        if (networkResponse && networkResponse.ok && event.request.method === 'GET') {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return networkResponse;
+      }).catch((error) => {
         throw error;
       });
     })
