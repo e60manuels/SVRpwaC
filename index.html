@@ -40,8 +40,8 @@
     <link rel="preload" href="https://unpkg.com/swiper/swiper-bundle.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css"></noscript>
 
-    <link rel="stylesheet" href="css/local_style.css?v=1.7.192" />
-    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.192" />
+    <link rel="stylesheet" href="css/local_style.css?v=1.7.194" />
+    <link rel="stylesheet" href="css/custom_styles.css?v=1.7.194" />
 </head>
 <body>
 
@@ -54,8 +54,8 @@
     </div>
 
     <div id="help-overlay" onclick="window.closeHelpOverlayAndShowPWA();">
-        <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 80%;">
-            <p class="bordered-text" style="font-weight: bold; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Klik ergens om te sluiten</p>
+        <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% - 100px)); text-align: center; width: 80%;">
+            <p class="bordered-text" style="display: inline-block; font-weight: bold; font-size: 16px; color: var(--svr-yellow); background: rgba(0,0,0,0.55); border-radius: 999px; padding: 6px 14px; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Klik ergens om te sluiten</p>
         </div>
         <div class="help-item" id="help-item-search" style="flex-direction: column; align-items: flex-start;">
             <div class="help-arrow arrow-up"></div>
@@ -200,9 +200,9 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-<script src="js/config.js?v=1.7.192"></script>
-    <script src="js/app.js?v=1.7.192"></script>
-    <script src="js/pwa_install.js?v=1.7.192"></script>
+<script src="js/config.js?v=1.7.194"></script>
+    <script src="js/app.js?v=1.7.194"></script>
+    <script src="js/pwa_install.js?v=1.7.194"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
