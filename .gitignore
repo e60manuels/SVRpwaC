@@ -1,4 +1,6 @@
 node_modules/
+.env
+*.env
 .wrangler/
 dist/
 npm-debug.log*
@@ -7,6 +9,7 @@ Thumbs.db
 sheet-movement-reference.md
 floating-bottom-sheet.md
 tools/fix_*.py
+tools/thumbs-out/
 tools/cdp_*.cjs
 tools/cdp_*.js
 tools/live_check.cjs

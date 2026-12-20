@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.194"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.208"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -181,6 +181,7 @@ function getCampingNameMatches(q) {
                     address: obj.properties.adres || null,
                     city: obj.properties.city || '',
                     type_camping: parseInt(obj.properties.type_camping) || 0,
+                    first_image: obj.properties.first_image || null,
                     lat: lat,
                     lng: lng
                 },
@@ -1911,8 +1912,8 @@ window.hideFilterOverlay = function() {
         const content = sheet.querySelector('.mobile-sheet-content');
         if (!content || !card) return null;
         const padTop = parseFloat(getComputedStyle(listEl).paddingTop) || 0;
-        const cardH = card.getBoundingClientRect().height;
-        if (!cardH) return null;
+        const tileVar = document.body.classList.contains('show-thumbnails') ? '--tile-h-on' : '--tile-h-off';
+        const cardH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(tileVar)) || 128;
         // +12 onder de tegel: bewust meer dan de padding boven de tegel,
         // omdat de Android-navigatiebalk het onderste deel afdekt. Op iOS
         // komt daar de safe-area-inzet onderaan bij (34px op een iPhone met
@@ -2216,9 +2217,7 @@ window.hideFilterOverlay = function() {
     // :root gezet, zodat de CSS-transform, de snap-drempels en de
     // panInside-padding allemaal dezelfde waarde gebruiken.
     function fitHalfToCard(card) {
-        const px = measureHalfHeight(card);
-        if (!px) return;
-        document.documentElement.style.setProperty('--sheet-half', px + 'px');
+        document.documentElement.style.removeProperty('--sheet-half');
     }
 
     // Schuift de lijst zodat de bovenkant van `card` exact tegen de bovenkant
@@ -3251,7 +3250,9 @@ window.hideFilterOverlay = function() {
             var name=c.properties?(c.properties.name||'Onbekende camping'):'Onbekende camping';
             var city=c.properties?(c.properties.city||''):'';
             var safeName=''; try{ safeName=btoa(unescape(encodeURIComponent(name))); }catch(e){}
-            return '<div class="camping-card" data-camping-id="'+escDiv(c.id)+'"><div class="card-body"><h3 class="camping-name-link" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;">'+escDiv(name)+'</h3><div class="card-location"><i class="fa-solid fa-map-pin"></i> '+escDiv(city)+'</div></div><div class="camping-actions"><a href="#" class="action-btn btn-kaart" onclick="window.openFavoriteMap('+lat+','+lng+', \''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-map"></i> KAART</a><a href="#" class="action-btn btn-route" onclick="window.openNavHelper('+lat+', '+lng+', \''+escDiv(safeName)+'\'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a><a href="#" class="action-btn btn-info" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a></div></div>';
+            var favThumbUrl=thumbUrlFromFirstImage(c.properties?(c.properties.first_image||(Array.isArray(c.properties.images)?c.properties.images[0]:'')):'');
+            var favThumbHtml=favThumbUrl?'<span class="card-thumb"><img src="'+escDiv(favThumbUrl)+'" alt="" loading="lazy" decoding="async" onerror="this.closest(\'.card-thumb\').remove()"></span>':'';
+            return '<div class="camping-card" data-camping-id="'+escDiv(c.id)+'"><div class="card-body'+(favThumbUrl?' has-thumb':'')+'">'+favThumbHtml+'<h3 class="camping-name-link" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;">'+escDiv(name)+'</h3><div class="card-location"><i class="fa-solid fa-map-pin"></i> '+escDiv(city)+'</div></div><div class="camping-actions"><a href="#" class="action-btn btn-kaart" onclick="window.openFavoriteMap('+lat+','+lng+', \''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-map"></i> KAART</a><a href="#" class="action-btn btn-route" onclick="window.openNavHelper('+lat+', '+lng+', \''+escDiv(safeName)+'\'); return false;"><i class="fa-solid fa-route"></i> ROUTE</a><a href="#" class="action-btn btn-info" onclick="window.openFavoriteDetail(\''+escDiv(c.id)+'\'); return false;"><i class="fa-solid fa-circle-info"></i> INFO</a></div></div>';
         }).join('');
         scrollEl.innerHTML='<div id="mobile-fav-list">'+html+'</div>';
         try{ scrollEl.scrollTop=0; }catch(e){}
@@ -4341,8 +4342,13 @@ function renderFavoritesOverlayContent() {
             const name = c.properties ? (c.properties.name || 'Onbekende camping') : 'Onbekende camping';
             const city = c.properties ? (c.properties.city || '') : '';
             const safeName = btoa(unescape(encodeURIComponent(name)));
+            const favThumbUrl = thumbUrlFromFirstImage(c.properties ? (c.properties.first_image || (Array.isArray(c.properties.images) ? c.properties.images[0] : '')) : '');
+            const favThumbHtml = favThumbUrl
+                ? `<span class="card-thumb"><img src="${favThumbUrl}" alt="" loading="lazy" decoding="async" onerror="this.closest('.card-thumb').remove()"></span>`
+                : '';
             return `<div class="camping-card" data-camping-id="${c.id}">
-                <div class="card-body">
+                <div class="card-body${favThumbUrl ? ' has-thumb' : ''}">
+                    ${favThumbHtml}
                     <h3 class="camping-name-link" onclick="window.openFavoriteDetail('${c.id}'); return false;">${name}</h3>
                     <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${city}</div>
                 </div>
@@ -6236,10 +6242,36 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) 
     setTimeout(() => { window.skipFitBounds = false; }, 4000);
 };
 
+function applyShowThumbnailsClassAtBoot() {
+    if (showThumbnailsEnabled()) {
+        document.body.classList.add('show-thumbnails');
+        document.documentElement.classList.add('show-thumbnails');
+    }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyShowThumbnailsClassAtBoot);
+else applyShowThumbnailsClassAtBoot();
+
+function showThumbnailsEnabled() {
+    try { return localStorage.getItem('svrc_show_thumbnails') === '1'; } catch (e) { return false; }
+}
+
+function setShowThumbnails(on) {
+    try { localStorage.setItem('svrc_show_thumbnails', on ? '1' : '0'); } catch (e) { /* lokaal opslaan niet beschikbaar */ }
+    document.body.classList.toggle('show-thumbnails', !!on);
+    document.documentElement.classList.toggle('show-thumbnails', !!on);
+}
+
+function thumbUrlFromFirstImage(firstImage) {
+    if (!firstImage || !String(firstImage).startsWith('/api/images/')) return '';
+    return window.API_BASE + firstImage.split('?')[0] + '?size=thumb';
+}
+
 function buildCampingCard(obj, isFavFn) {
     const p = obj.properties, g = obj.geometry;
     const lat = g.coordinates[1], lng = g.coordinates[0];
     const safeName = btoa(unescape(encodeURIComponent(p.name)));
+    const thumbUrl = thumbUrlFromFirstImage(p.first_image || (Array.isArray(p.images) ? p.images[0] : ''));
+    const thumbHtml = `<span class="card-thumb">${thumbUrl ? `<img src="${thumbUrl}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded')" onerror="this.remove()">` : `<img src="icons/logo-svr-DolVLS-h.svg" alt="" class="card-thumb-logo">`}</span>`;
     // renderResults geeft een gecachede check mee (favorieten één keer
     // lezen i.p.v. per tegel); zonder die check valt-ie terug op de
     // gewone (duurdere) isSVRFavorite.
@@ -6248,10 +6280,10 @@ function buildCampingCard(obj, isFavFn) {
         ? (calculateDistance(currentUserLatLng.lat, currentUserLatLng.lng, lat, lng) / 1000).toFixed(1)
         : (obj.distM / 1000).toFixed(1);
     return `<div class="camping-card" data-camping-id="${obj.id}"><span class="svr-top-caret" aria-hidden="true"></span>
-            <div class="card-body">
+            <div class="card-body${thumbUrl ? ' has-thumb' : ''}">
+                ${thumbHtml}
                 <h3 class="camping-name-link" onclick="window.showSVRDetailPage('${obj.id}', 'list'); return false;">${p.name}</h3>
-                <div class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</div>
-                ${window.suppressDistance && !currentUserLatLng ? '' : `<div class="card-distance"><i class="fa-solid fa-map-pin"></i> Afstand: ${distDisplay} km</div>`}
+                <div class="card-meta"><span class="card-location"><i class="fa-solid fa-map-pin"></i> ${p.city}</span>${window.suppressDistance && !currentUserLatLng ? '' : `<span class="card-distance"><i class="fa-solid fa-map-pin"></i> ${distDisplay.replace('.', ',')} km</span>`}</div>
             </div>
             <div class="camping-actions">
                 <a href="#" class="action-btn btn-bewaar${isFav ? ' is-favorite' : ''}" data-favorite-id="${obj.id}" aria-pressed="${isFav}" title="Favoriet" onclick="window.toggleSVRFavorite('${obj.id}'); return false;"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-heart"></i> FAVORIET</a>
@@ -6554,8 +6586,12 @@ window.toggleMapMenu = function() {
         "><i class="fas fa-globe" style="width: 20px; margin-right: 8px;"></i>www.svr.nl</button>
         <button id="menu-favorites" style="
             display: block; width: 100%; padding: 12px 16px; border: none; background: none;
-            text-align: left; font-size: 15px; color: #333; cursor: pointer;
+            text-align: left; font-size: 15px; color: #333; cursor: pointer; border-bottom: 1px solid #eee;
         "><i class="fa-solid fa-heart" style="width: 20px; margin-right: 8px; color: #d11a2a;"></i>Toon favorieten</button>
+        <button id="menu-thumbs" style="
+            display: block; width: 100%; padding: 12px 16px; border: none; background: none;
+            text-align: left; font-size: 15px; color: #333; cursor: pointer;
+        "><i class="fa-solid fa-image" style="width: 20px; margin-right: 8px; color: var(--svr-blue);"></i><span id="menu-thumbs-label"></span></button>
     `;
     document.body.appendChild(menu);
 
@@ -6567,6 +6603,14 @@ window.toggleMapMenu = function() {
     document.getElementById('menu-favorites').addEventListener('click', () => {
         window.toggleMapMenu();
         window.showFavorites();
+    });
+
+    const thumbsLabel = document.getElementById('menu-thumbs-label');
+    if (thumbsLabel) thumbsLabel.textContent = showThumbnailsEnabled() ? 'Foto\u2019s in tegels: aan' : 'Foto\u2019s in tegels: uit';
+    document.getElementById('menu-thumbs').addEventListener('click', () => {
+        setShowThumbnails(!showThumbnailsEnabled());
+        const lbl = document.getElementById('menu-thumbs-label');
+        if (lbl) lbl.textContent = showThumbnailsEnabled() ? 'Foto\u2019s in tegels: aan' : 'Foto\u2019s in tegels: uit';
     });
 
     // Sluit het menu bij een tap buiten het menu/de knop, maar pas vanaf de

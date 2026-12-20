@@ -458,6 +458,20 @@
 
         .card-distance { font-size: 13px; color: var(--svr-red); font-weight: 500; }
 
+        .card-body { position: relative; }
+
+        .card-body.has-thumb { min-height: 68px; }
+
+        .card-body.has-thumb .camping-name-link,
+        .card-body.has-thumb .card-location,
+        .card-body.has-thumb .card-distance { margin-right: 133px; }
+
+        .card-thumb { display: none; position: absolute; top: 7px; right: 12px; width: 121px; height: 68px; border-radius: 6px; overflow: hidden; background: #ececec; }
+
+        .card-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 35%; display: block; }
+
+        body.show-thumbnails .card-thumb { display: block; }
+
         
 
         .camping-actions { display: flex; background: #ffffff; border-top: 1px solid #eee; }
@@ -2084,7 +2098,11 @@
 
        de waarde met parseFloat moeten kunnen lezen. */
 
-    --sheet-half: 150px;
+    --sheet-half: 118px;
+
+    --tile-h-on: 128px;
+
+    --tile-h-off: 94px;
 
     /* Er is bewust geen --sheet-full: het sheet heeft height:auto en loopt
 
@@ -2513,6 +2531,8 @@ body.sheet-half #sheet-list .camping-card {
 
         min-width: calc(100vw - 24px);
 
+        height: var(--tile-h-off);
+
         margin: 0;
 
         background: #FFF4CC;
@@ -2546,6 +2566,102 @@ body.sheet-half #sheet-list .camping-card {
         padding-bottom: 7px;
 
     }
+
+    body.show-thumbnails.sheet-half #sheet-list .camping-card { height: var(--tile-h-on); }
+
+    html.show-thumbnails { --sheet-half: 152px; }
+
+    html:not(.show-thumbnails) { --sheet-half: 118px; }
+
+    body.sheet-half #sheet-list .camping-card .card-body { flex: 1 1 auto; }
+
+    body.sheet-half #sheet-list .card-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "name" "meta";
+        align-content: start;
+        row-gap: 2px;
+    }
+
+    body.sheet-half #sheet-list .camping-card .camping-name-link {
+        grid-area: name;
+        min-width: 0;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    body.sheet-half #sheet-list .card-meta {
+        grid-area: meta;
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    body.sheet-half #sheet-list .card-location {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    body.sheet-half #sheet-list .card-distance {
+        white-space: nowrap;
+        flex: 0 0 auto;
+    }
+
+    body.sheet-half #sheet-list .card-meta:has(.card-distance)::after {
+        content: "·";
+        order: 2;
+        color: #999;
+        flex: 0 0 auto;
+    }
+
+    body.sheet-half #sheet-list .card-distance { order: 3; }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-body {
+        grid-template-columns: minmax(0, 1fr) 121px;
+        grid-template-areas: "name thumb" "meta meta";
+        column-gap: 12px;
+        row-gap: 4px;
+        padding-bottom: 5px;
+    }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-meta { justify-content: space-between; }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-meta:has(.card-distance)::after { display: none; }
+
+    body.show-thumbnails.sheet-half #sheet-list .camping-card .camping-name-link { align-self: center; }
+
+    body.sheet-half #sheet-list .card-body.has-thumb .camping-name-link,
+    body.sheet-half #sheet-list .card-body.has-thumb .card-location,
+    body.sheet-half #sheet-list .card-body.has-thumb .card-distance { margin-right: 0; }
+
+    body.sheet-half #sheet-list .card-body.has-thumb { min-height: 0; }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-thumb {
+        display: block;
+        position: static;
+        grid-area: thumb;
+        width: 121px;
+        height: 68px;
+    }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-thumb img.card-thumb-logo {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        object-position: center;
+        padding: 14px 18px;
+        box-sizing: border-box;
+        opacity: 0.55;
+    }
+
+    body.show-thumbnails.sheet-half #sheet-list .card-thumb img:not(.is-loaded):not(.card-thumb-logo) { visibility: hidden; }
 
 
 
