@@ -3044,7 +3044,8 @@ body.sheet-half #sheet-list .camping-card {
     .mobile-float-sheet .mfs-footer .action-btn:last-child { border-right: none; }
     #mobile-favorites-sheet-footer #mobile-fav-clear-btn,
     #mobile-filter-sheet-footer #mobile-filter-reset-btn { color: #c0392b !important; background: #fff !important; }
-    #mobile-filter-sheet-footer .btn-apply { color: #333 !important; background: #fff !important; }
+    #mobile-filter-sheet-footer { background: #FFF4CC; padding-top: 10px; }
+    #mobile-filter-sheet-footer .btn-apply { color: var(--svr-green) !important; background: #fff !important; }
     #mobile-favorites-sheet-footer .btn-sluiten,
     #mobile-filter-sheet-footer .btn-sluiten,
     #mobile-detail-sheet-footer .btn-sluiten { color: var(--svr-blue) !important; background: #fff !important; }
