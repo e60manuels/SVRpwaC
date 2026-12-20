@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.184"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.185"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -4680,6 +4680,11 @@ window.onpopstate = (e) => {
         if (destIsFav) { return; }
         window.mobileFavoritesFloat.close({ silentHistory: true });
     }
+    if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+        var destIsFilter = e.state && e.state.view === 'filters';
+        if (destIsFilter) { return; }
+        window.mobileFilterFloat.close({ silentHistory: true });
+    }
 
     // ---- Mobiel: eerste back drukt het sheet terug op de balk ----
 
@@ -4702,7 +4707,8 @@ window.onpopstate = (e) => {
             (filterOverlay && filterOverlay.classList.contains('open')) ||
             (favOverlayEarly && favOverlayEarly.classList.contains('open')) ||
             (window.mobileDetailFloat && window.mobileDetailFloat.isOpen && window.mobileDetailFloat.isOpen()) ||
-            (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen());
+            (window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen && window.mobileFavoritesFloat.isOpen()) ||
+            (window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen());
         if (!panelOpen) {
             window.mobileSheet.open('peek');
             isListView = false;
@@ -4795,6 +4801,8 @@ window.onpopstate = (e) => {
         } else {
             if (filterOverlay && filterOverlay.classList.contains('open')) {
                 window.hideFilterOverlay();
+            } else if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+                window.mobileFilterFloat.close({ silentHistory: true });
             }
         }
 
@@ -4917,6 +4925,8 @@ window.onpopstate = (e) => {
         
         if (filterOverlay && filterOverlay.classList.contains('open')) {
             window.hideFilterOverlay();
+        } else if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+            window.mobileFilterFloat.hideImmediate();
         }
 
         const favOverlayNull = document.getElementById('svr-favorites-overlay');
