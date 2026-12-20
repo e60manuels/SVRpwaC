@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.179"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.180"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3498,7 +3498,6 @@ window.hideFilterOverlay = function() {
         cancelAnim(); fullyRestoreTile(); clearFloatStyles();
         currentId=objectId; var id=objectId;
         var tileCard=getTileCard(id);
-        if(!tileCard){ var list=qs('sheet-list'); if(list) tileCard=list.querySelector('.camping-card[data-camping-id]'); }
         var tileR=tileCard?measureRect(tileCard):null; tileRect=tileR; tileCardRef=tileCard||null;
         var listEl=qs('sheet-list');
         if(listEl){
@@ -3655,7 +3654,7 @@ window.hideFilterOverlay = function() {
             var tariffs=(p.tarieven&&typeof p.tarieven==='object')?p.tarieven:{}; var canReserve=(String(p.reservering)==='1'||p.reservering===true||parseInt(p.reservering)>0);
             var phone=p.tel||''; var email=p.email||''; var url=p.url||''; var zipCity=[zipcode,city].filter(function(s){return String(s).trim();}).map(function(s){return String(s).toUpperCase();}).join(', ');
             if(!ensureEls()) return;
-            if(lastTileMeta){ if(lat!==null) lastTileMeta.lat=lat; if(lng!==null) lastTileMeta.lng=lng; lastTileMeta.name=name; lastTileMeta.city=city; try{renderFooter(lastTileMeta);}catch(e){} }
+            if(lastTileMeta){ if(lat!==null) lastTileMeta.lat=lat; if(lng!==null) lastTileMeta.lng=lng; lastTileMeta.name=name; lastTileMeta.city=city; try{renderHeader(lastTileMeta);}catch(e){} try{renderFooter(lastTileMeta);}catch(e){} }
             var html=buildBodyHtml(objectId,p,lat,lng,phone,email,url,adres,zipCity,country,description,facList,images,tariffs,canReserve,apiBase);
             scrollEl.innerHTML='<div class="injected-detail-content">'+html+'</div>';
             var swiperEl=scrollEl.querySelector('.svr-detail-swiper');
