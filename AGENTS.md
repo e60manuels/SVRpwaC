@@ -380,6 +380,7 @@ Gebruik dus **`obj.properties.name`**, **`obj.properties.city`**, **`obj.geometr
 - **Commits:** conventional commits met versie-suffix, bijv. `feat(list): campingnaam klikbaar naar detailpagina (v1.6.3)`
 - **Versie omhoog** bij elke commit van functionele code (zie Versioning hierboven)
 - **Commit/push alleen na expliciete vraag** van de gebruiker
+- Maak de kleinste wijziging die de aanvraag oplost; vervang een nauwe aanvraag nooit door een breed generiek mechanisme (bv. "cache alle GETs"); als de voor de hand liggende oplossing breder is dan de aanvraag, vraag eerst om bevestiging.
 
 ---
 

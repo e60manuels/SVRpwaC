@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.177';
+const CACHE_NAME = 'svr-pwa-c-v1.7.179';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles-v2';
 const OLD_MAP_CACHE = 'svr-pwa-c-tiles';
 const MAX_TILE_ENTRIES = 600;
@@ -147,16 +147,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.origin !== location.origin) {
+    if (event.request.method === 'GET' && ASSETS_TO_CACHE.includes(event.request.url)) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then((cache) => {
+          return cache.match(event.request).then((cached) => cached || fetch(event.request));
+        })
+      );
+    } else {
+      event.respondWith(fetch(event.request));
+    }
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((response) => {
-      if (response) return response;
-      return fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.ok && event.request.method === 'GET') {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-        }
-        return networkResponse;
-      }).catch((error) => {
+      return response || fetch(event.request).catch((error) => {
         throw error;
       });
     })
