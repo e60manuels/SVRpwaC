@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.191"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.192"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3804,6 +3804,11 @@ map.on('locationfound', (e) => {
         currentUserLatLng = e.latlng;
     }
 
+    if (window._svrPendingLocateSearch) {
+        window._svrPendingLocateSearch = false;
+        searchAroundCurrentLocation();
+    }
+
     // Update or create user location marker
     if (userLocationMarker) {
         userLocationMarker.setLatLng(e.latlng);
@@ -3820,9 +3825,26 @@ map.on('locationfound', (e) => {
 });
 map.locate({ watch: false, enableHighAccuracy: true });
 
+function searchAroundCurrentLocation() {
+    if (!currentUserLatLng || isSearching) return;
+    window._searchIntent = null;
+    window._searchCamping = null;
+    const input = document.getElementById('searchInput');
+    if (input) input.value = '';
+    const resetBtn = document.getElementById('searchResetBtn');
+    if (resetBtn) resetBtn.style.display = 'none';
+    const list = document.getElementById('suggestionsList');
+    if (list) list.style.display = 'none';
+    window.performSearch(true);
+}
+
 $('#locateBtn').on('click', () => {
-    if (currentUserLatLng) map.setView(currentUserLatLng, 10);
-    else map.locate({ setView: true, maxZoom: 10 });
+    if (currentUserLatLng) {
+        searchAroundCurrentLocation();
+    } else {
+        window._svrPendingLocateSearch = true;
+        map.locate({ setView: false, enableHighAccuracy: true });
+    }
 });
 
 function calculateDistance(lat1, lon1, lat2, lon2) {

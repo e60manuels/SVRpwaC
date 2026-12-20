@@ -1,4 +1,4 @@
-const CACHE_NAME = 'svr-pwa-c-v1.7.191';
+const CACHE_NAME = 'svr-pwa-c-v1.7.192';
 const MAP_CACHE_NAME = 'svr-pwa-c-tiles-v2';
 const OLD_MAP_CACHE = 'svr-pwa-c-tiles';
 const MAX_TILE_ENTRIES = 600;
