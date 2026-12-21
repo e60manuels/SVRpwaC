@@ -9,7 +9,7 @@ Dit bestand is de werkcontext voor de AI-assistent (opencode) in deze repo. Lees
 **Varianten en branches**
 - **Alle varianten zijn voorbeeld-apps voor het SVR-bestuur, geen productie.**
 - `SVRpwaB` (repo `SVRpwa-backend`, huidige versie van het bestuur) — als referentie/vergelijking met C gebruiken, maar **nooit** haar remote aanraken of pushen.
-- `SVRpwaC` (repo `e60manuels/SVRpwaC`): werkbranch = **`detail-sheet`**; GitHub Pages bouwt van `detail-sheet / (root)` (https://e60manuels.github.io/SVRpwaC/). `main` en `feature/mobile-bottom-sheet` zijn oudere states — niet deployen zonder expliciet OK.
+- `SVRpwaC` (repo `e60manuels/SVRpwaC`): werkbranch = **`main`**; GitHub Pages bouwt van `main / (root)` (https://e60manuels.github.io/SVRpwaC/). `detail-sheet` en `feature/mobile-bottom-sheet` zijn oudere/backup-branches (niet meer deployen). De oude UI van `feature/mobile-bottom-sheet` wordt nu onderhouden als de aparte repo SVRpwaNF (`e60manuels/SVRpwaNF`, branch `main`).
 - Eigen versiereeks `1.7.x` (B: `1.6.x`, hoofd-app `0.2.x`), eigen cache-prefix (`svr-pwa-c` i.p.v. `svr-pwa-b`) en eigen localStorage-namespace (`svrc_*` i.p.v. `svr_*`), zodat C en B naast elkaar op dezelfde origin kunnen draaien zonder clash.
 
 **Belangrijk onderscheid met `SVRpwaB`:**
@@ -84,7 +84,7 @@ Telefoon: `http://localhost:8001/`. USB-debugging eenmalig aanzetten; check met 
 - **Bekend/geaccepteerd:** de activate-handler wist caches van andere varianten op dezelfde github.io-origin (C wist B-caches en andersom). Geen fix nodig — varianten zijn voorbeelden, geen productie.
 
 ### Branches & Publishing
-- `detail-sheet` = werkbranch; GitHub Pages bouwt van `detail-sheet / (root)`. `main` en `feature/mobile-bottom-sheet` = oudere states, niet deployen zonder expliciet OK. Nooit force-push; nooit `main` mergen/pushen zonder expliciet OK; **nooit naar `SVRpwa-backend` (B) pushen**.
+- `main` = werkbranch; GitHub Pages bouwt van `main / (root)`. `detail-sheet` en `feature/mobile-bottom-sheet` = oudere/backup-branches, niet meer deployen. De oude UI van `feature/mobile-bottom-sheet` wordt nu onderhouden als de aparte repo SVRpwaNF (`e60manuels/SVRpwaNF`, branch `main`). Commit/push naar `main` alleen na expliciet OK van de gebruiker; nooit force-push; **nooit naar `SVRpwa-backend` (B) pushen**.
 - De shared Worker (`svr-backend`, géén remote) deployen is een aparte, expliciete stap — nooit als bijeffect van een PWA-commit. Rollback: `npx wrangler rollback <vorige-versie-id>`.
 - Versie: `bump-version.ps1` synct alle plekken (zie Versioning).
 
@@ -102,7 +102,7 @@ python -m http.server 8001 --bind 0.0.0.0   # 0.0.0.0 is nodig voor de usb-tunne
 Open daarna `http://localhost:8001`.
 
 - **Lokale map:** `C:\Users\emanu\AndroidStudioProjects\SVRpwaC`
-- **Git remote:** `origin` = https://github.com/e60manuels/SVRpwaC.git (deploy = push naar `detail-sheet`; Pages bouwt van die branch). `.nojekyll` laat Jekyll bestanden ongemoeid.
+- **Git remote:** `origin` = https://github.com/e60manuels/SVRpwaC.git (deploy = push naar `main`; Pages bouwt van die branch). `.nojekyll` laat Jekyll bestanden ongemoeid.
 
 > Let op: B lokaal op 8000, C op 8001. Lokaal gescheiden origin, maar op `github.io` zelfde origin → `svrc_*` + `svr-pwa-c-*` prefix nodig.
 
@@ -237,7 +237,7 @@ Gebruik dus **`obj.properties.name`**, **`obj.properties.city`**, **`obj.geometr
 - **Versie omhoog** bij elke commit van functionele code (zie Versioning hierboven)
 - **Commit/push alleen na expliciete vraag** van de gebruiker
 - Maak de kleinste wijziging die de aanvraag oplost; vervang een nauwe aanvraag nooit door een breed generiek mechanisme (bv. "cache alle GETs"); als de voor de hand liggende oplossing breder is dan de aanvraag, vraag eerst om bevestiging.
-- **Eén commit per taak**, alleen na expliciete bevestiging; nooit `main` pushen/mergen en nooit naar de `SVRpwa-backend`-remote (B) pushen zonder expliciet OK.
+- **Eén commit per taak**, alleen na expliciete bevestiging; commit/push naar `main` alleen na expliciet OK van de gebruiker, nooit force-push, en nooit naar de `SVRpwa-backend`-remote (B) pushen.
 - De `svr-backend`-repo heeft **geen remote** — Worker-wijzigingen daar alleen lokaal committen/deployen na expliciete instructie (deploy is een aparte stap, zie Thumbnails).
 - Scope-discipline: half-state-tegelwijzigingen alleen in `body.sheet-half #sheet-list`; desktop, Favorieten-tegels, detail/filter/fav-sheets en de Service Worker alleen raken als de taak dat vraagt.
 
@@ -257,5 +257,5 @@ Gebruik dus **`obj.properties.name`**, **`obj.properties.city`**, **`obj.geometr
 ## Parked / ideeën (niet gebouwd)
 
 - Zoekhulp voor buitenlandse plaatsen en landen (nu gedekt via Nominatim + server/global-index-fallbacks; zie Belangrijke functies).
-- Toggle of aparte PWA om floating vs. non-floating varianten te tonen naast elkaar (nu zijn dat aparte branches: `detail-sheet` vs. `feature/mobile-bottom-sheet`).
+- Toggle of aparte PWA om floating vs. non-floating varianten te tonen naast elkaar (nu zijn dat aparte repos: `SVRpwaC` (floating sheets, branch `main`) vs. `SVRpwaNF` (oude non-floating UI, branch `main`)).
 - Fase 4 (lijst filteren op kaartgebied) — zie Status.
