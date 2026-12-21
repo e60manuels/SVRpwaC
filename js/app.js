@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.208"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.210"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -898,29 +898,14 @@ window.hideFilterOverlay = function() {
     document.body.appendChild(favOverlay);
     window.enableSwipeToClose(favOverlay, window.closeFavoritesOverlay, '.svr-overlay-header');
 
-    // Reset: zoekveld leegmaken, actieve filters wissen en de default kaart + lijst
-    // tonen (alle campings rond het Nederlandse startpunt).
+    // Kruisje in het zoekveld: alleen het zoekveld legen (en suggesties
+    // verbergen), zodat de gebruiker direct een nieuwe plaatsnaam kan
+    // invullen. Kaart, sheet, selectie en filters blijven ongemoeid.
     window.resetSearch = function() {
         window._searchIntent = null;
         $('#searchResetBtn').hide();
         $('#searchInput').val('');
         $('#suggestionsList').hide();
-
-        // Filters ook leegmaken zodat "volledige default" echt compleet is.
-        if (window.currentFilters && window.currentFilters.length > 0) {
-            const overlay = document.getElementById('svr-filter-overlay');
-            if (overlay) {
-                overlay.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-            }
-            window.currentFilters = [];
-            const btn = document.getElementById('filterBtn');
-            if (btn) { btn.style.background = 'white'; btn.style.color = '#333'; }
-            updateActiveFiltersUI([], 'both');
-            const expires = "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-            document.cookie = "filters=[]; expires=" + expires + "; path=/";
-        }
-
-        window.loadStaticCampsites();
     };
 
 // [SECTION: MOBILE_FILTER_FLOAT] mobile floating sheet reusing MOBILE_FLOAT_SHARED – restored after reset
