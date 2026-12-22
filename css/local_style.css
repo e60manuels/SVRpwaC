@@ -2661,6 +2661,11 @@ body.sheet-half #sheet-list .camping-card {
         opacity: 0.55;
     }
 
+    body.show-thumbnails.sheet-half #sheet-list .card-thumb:has(img.card-thumb-logo) {
+        background: transparent;
+        border-radius: 0;
+    }
+
     body.show-thumbnails.sheet-half #sheet-list .card-thumb img:not(.is-loaded):not(.card-thumb-logo) { visibility: hidden; }
 
 
