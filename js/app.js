@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.210"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.214"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -2688,6 +2688,8 @@ window.hideFilterOverlay = function() {
     let sheetTouchDx = 0;
     let sheetTouchSamples = [];
     let sheetSwipeUpFired = false;
+    let caretTapPendingDelta = 0;
+    let caretTapPendingTopId = null;
 
     function getActiveTileIdForSwipe() {
         if (!listEl) return null;
@@ -2726,11 +2728,17 @@ window.hideFilterOverlay = function() {
         sheetTouchDx = 0;
         sheetSwipeUpFired = false;
         sheetTouchSamples = [];
+        caretTapPendingDelta = 0;
+        caretTapPendingTopId = null;
         if (e.touches.length !== 1) { touchStartY = 0; touchStartX = 0; return; }
         touchStartY = e.touches[0].clientY;
         touchStartX = e.touches[0].clientX;
         touchStartScroll = carouselScrollPos();
         sheetTouchSamples.push([performance.now(), e.touches[0].clientY]);
+        if (state === 'half' && !isDesktopView()) {
+            caretTapPendingTopId = topCaretTapHit(touchStartX, touchStartY);
+            if (!caretTapPendingTopId) caretTapPendingDelta = caretTapDelta(touchStartX, touchStartY);
+        }
     }, { passive: true });
 
     // Blokkeer het native scrollen alleen wanneer het sheet zelf moet
@@ -2784,6 +2792,8 @@ window.hideFilterOverlay = function() {
                 var tid = getActiveTileIdForSwipe();
                 if (tid) {
                     sheetSwipeUpFired = true;
+                    caretTapPendingDelta = 0;
+                    caretTapPendingTopId = null;
                     openDetailFromSwipe(tid);
                     touchStartY = 0; touchStartX = 0;
                     sheetTouchDir = null;
@@ -2791,6 +2801,25 @@ window.hideFilterOverlay = function() {
                 }
             }
         }
+
+        if (state === 'half' && Math.abs(dx) < 10 && Math.abs(dy) < 10 && (caretTapPendingDelta || caretTapPendingTopId)) {
+            var pendingTopId = caretTapPendingTopId;
+            var pendingDelta = caretTapPendingDelta;
+            caretTapPendingDelta = 0;
+            caretTapPendingTopId = null;
+            suppressClickUntil = Date.now() + 700;
+            if (pendingTopId) {
+                openDetailFromSwipe(pendingTopId);
+            } else if (pendingDelta) {
+                markCarouselHintSeen();
+                pageCarousel(pendingDelta);
+            }
+            touchStartY = 0; touchStartX = 0;
+            sheetTouchDir = null;
+            return;
+        }
+        caretTapPendingDelta = 0;
+        caretTapPendingTopId = null;
 
         if (state === 'half' && Math.abs(dx) > 10) suppressClickUntil = Date.now() + 450;
         if (!sheetSwipeUpFired && state === 'half' && Math.abs(dx) > 40 && Math.abs(carouselScrollPos() - touchStartScroll) < 10 && (sheetTouchDir === 'h' || sheetTouchDir === null)) {
@@ -2800,11 +2829,92 @@ window.hideFilterOverlay = function() {
         sheetTouchDir = null;
     }, { passive: true });
 
+    // Tik op een gele zijdriehoek van de actieve tegel paginaert één tegel.
+    // De driehoeken zijn CSS-pseudo's (pointer-events:none) en maar ~10px
+    // breed, dus hier een coördinaat-hit-test: de 10px-goot naast de tegel
+    // (+2px marge) plus de 12px-padding binnen de tegelrand (24px breed
+    // totaal), verticaal alleen rond het midden (±22px = het 22px-hoge
+    // driehoekbandje plus padding). Daarachter ligt niets klikbaars
+    // (geen thumbnail/naam/afstand/actieknoppen), en het buitendeel is tot
+    // de viewport begrensd zodat een tik op het zichtbare stukje van de
+    // buurtegel nooit gepikt wordt. Zelfde beschikbaarheid als de
+    // driehoeken zelf: eerste tegel alleen rechts, laatste alleen links,
+    // bij één resultaat geen.
+    function caretTapDelta(clientX, clientY) {
+        if (state !== 'half' || isDesktopView()) return 0;
+        if (document.body.classList.contains('panel-open')) return 0;
+        const cards = carouselCards();
+        if (cards.length < 2) return 0;
+        const activeCard = listEl.querySelector('.sheet-item-active');
+        if (!activeCard) return 0;
+        const idx = cards.indexOf(activeCard);
+        if (idx < 0) return 0;
+        const r = activeCard.getBoundingClientRect();
+        const listRect = listEl.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        if (Math.abs(clientY - cy) > 22) return 0;
+        const gutter = 12;
+        const innerPad = 12;
+        const vw = window.innerWidth || document.documentElement.clientWidth;
+        const canRight = idx < cards.length - 1;
+        const canLeft = idx > 0;
+        if (canRight && clientX > r.right - innerPad && clientX <= r.right + gutter && clientX <= vw) return 1;
+        if (canLeft && clientX < r.left + innerPad && clientX >= r.left - gutter && clientX >= 0 && clientX >= listRect.left) return -1;
+        return 0;
+    }
+
+    // Tik op de gele bovendriehoek (.svr-top-caret) opent het detail van de
+    // actieve tegel — dezelfde actie als de swipe-up op de tegel. De
+    // driehoek is een echte <span> maar heeft pointer-events:none, is
+    // 22px breed x 10px hoog en zit 10px boven de tegel, dus ook hier een
+    // coördinaat-hit-test. De zone (±28px breed rond het midden, 44px
+    // hoog) zit alleen in de 12px-padding boven de tegel, begrensd tot het
+    // zichtbare lijstgebied (linkerrand), zodat hij nooit de sheet-header
+    // erboven kan raken. Zelfde beschikbaarheid als bij de zijdriehoeken:
+    // alleen als er een actieve tegel is en de driehoek daar ook zichtbaar
+    // is (body.sheet-half + niet-peek/detail-geopend dekt de CSS-regels af).
+    function topCaretTapHit(clientX, clientY) {
+        if (state !== 'half' || isDesktopView()) return null;
+        if (document.body.classList.contains('panel-open')) return null;
+        if (document.body.classList.contains('detail-sheet-open')) return null;
+        const activeCard = listEl.querySelector('.sheet-item-active');
+        if (!activeCard) return null;
+        const caret = activeCard.querySelector('.svr-top-caret');
+        if (!caret) return null;
+        const cr = caret.getBoundingClientRect();
+        if (!cr.width && !cr.height) return null;
+        const listRect = listEl.getBoundingClientRect();
+        const cx = cr.left + cr.width / 2;
+        const cy = cr.top + cr.height / 2;
+        if (Math.abs(clientY - cy) > 22) return null;
+        if (clientX < cx - 28 || clientX > cx + 28) return null;
+        if (clientX < listRect.left) return null;
+        return activeCard.getAttribute('data-camping-id');
+    }
+
     listEl.addEventListener('click', function (e) {
         if (Date.now() < suppressClickUntil) {
             e.preventDefault();
             e.stopPropagation();
+            return;
         }
+        if (state === 'half' && !isDesktopView()) {
+            const tid = topCaretTapHit(e.clientX, e.clientY);
+            if (tid) {
+                e.preventDefault();
+                e.stopPropagation();
+                openDetailFromSwipe(tid);
+                return;
+            }
+            const delta = caretTapDelta(e.clientX, e.clientY);
+            if (delta) {
+                e.preventDefault();
+                e.stopPropagation();
+                markCarouselHintSeen();
+                pageCarousel(delta);
+            }
+        }
+        // Muisklik (geen voorafgaande touch): behoud de click-hit-test hierboven.
     }, true);
 
     // Handle/header swipe up to detail: same axis lock, works even when SHEET_STATIC=true
