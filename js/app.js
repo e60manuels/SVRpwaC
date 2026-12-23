@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.225"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.226"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6226,6 +6226,7 @@ function scrollLandscapeCardIntoView(card) {
 function selectCampingLandscape(marker, obj) {
     if (!window.isLandscapeFloat || !window.isLandscapeFloat() || !marker) return;
     var id = marker.objId;
+    try { if (window.mobileDetailFloat && window.mobileDetailFloat.isOpen() && window.mobileDetailFloat.getId() !== id) window.mobileDetailFloat.close({ silentHistory: false }); } catch (e) {}
     var listEl = document.getElementById('list-container');
     var card = document.querySelector('#resultsList .camping-card[data-camping-id="' + id + '"]');
     window.__lfScrollingToCard = true;
@@ -6301,14 +6302,24 @@ function initLandscapeColumn() {
         if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
         var card = e.target.closest ? e.target.closest('#resultsList .camping-card') : null;
         if (!card) return;
-        var interactive = e.target.closest ? e.target.closest('a, button, .camping-name-link, input, select, textarea') : null;
-        if (interactive && interactive.closest && interactive.closest('.camping-actions')) return;
-        if (interactive && interactive.classList && interactive.classList.contains('camping-name-link')) return;
+        var id = card.getAttribute('data-camping-id');
+        if (!id) return;
+        function detailIdNow() { try { return (window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) ? window.mobileDetailFloat.getId() : null; } catch (e) { return null; } }
+        function closeOpenDetail() {
+            var did = detailIdNow();
+            if (did) { try { window.mobileDetailFloat.close({ silentHistory: false }); } catch (e) {} return did; }
+            return null;
+        }
+        if (e.target.closest && e.target.closest('.camping-actions')) return;
+        var nameLink = e.target.closest ? e.target.closest('.camping-name-link') : null;
+        if (nameLink) return;
+        if (detailIdNow() === id) { closeOpenDetail(); return; }
         if (card.classList.contains('sheet-item-active')) {
-            var id = card.getAttribute('data-camping-id');
-            if (id && typeof window.showSVRDetailPage === 'function') window.showSVRDetailPage(id, 'list');
+            if (detailIdNow()) closeOpenDetail();
+            if (typeof window.showSVRDetailPage === 'function') window.showSVRDetailPage(id, 'list');
             return;
         }
+        closeOpenDetail();
         activateLandscapeCard(card);
     });
 }
