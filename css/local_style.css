@@ -1743,6 +1743,9 @@
 
     body.landscape-float #mobile-sheet,
     body.landscape-float #sheet-backdrop { display: none !important; }
+    html.landscape-float-doc,
+    body.landscape-float { overflow: hidden !important; }
+    html.landscape-float-doc { height: 100% !important; }
 
     body.landscape-float #map-container {
         width: 100% !important;
@@ -1754,6 +1757,9 @@
         width: var(--landscape-col-w) !important;
         left: auto !important;
         right: 0 !important;
+        top: var(--header-height) !important;
+        bottom: 0 !important;
+        height: auto !important;
         background: transparent !important;
         box-shadow: none !important;
         pointer-events: none;

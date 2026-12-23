@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.230"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.231"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -5247,7 +5247,9 @@ function closeRightPanel() {
 window.closeRightPanel = closeRightPanel;
 
 function syncLandscapeFloatClass() {
-    document.body.classList.toggle('landscape-float', isDesktopView());
+    var on = isDesktopView();
+    document.body.classList.toggle('landscape-float', on);
+    try { document.documentElement.classList.toggle('landscape-float-doc', on); } catch (e) {}
 }
 window.syncLandscapeFloatClass = syncLandscapeFloatClass;
 window.isLandscapeFloat = function () { return isDesktopView() && document.body.classList.contains('landscape-float'); };
@@ -6293,6 +6295,22 @@ function initLandscapeColumn() {
         if (!hdr) return null;
         return Math.round(hdr.getBoundingClientRect().bottom);
     }
+    function lfResetDocScroll() {
+        try {
+            if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+            if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
+            if (window.scrollY) window.scrollTo(0, 0);
+        } catch (e) {}
+    }
+    function lfEffectiveTop() {
+        // Zichtbare bovengrens van de inhoud in viewport-coördinaten:
+        // de onderkant van de header (die meeschuift met de pagina),
+        // maar nooit hoger dan de bovenrand van de lijst zelf + padding.
+        var lr = listEl.getBoundingClientRect();
+        var hdr = document.querySelector('.svr-header');
+        var hb = hdr ? hdr.getBoundingClientRect().bottom : 0;
+        return { lr: lr, vTop: Math.max(lr.top + 12, hb) };
+    }
     function lfSyncColumnToHeaderStable() {
         if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
         var stable = _lfHdrStable;
@@ -6300,11 +6318,12 @@ function initLandscapeColumn() {
         clearTimeout(_lfHdrTimer);
         _lfHdrTimer = setTimeout(function () {
             if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+            lfResetDocScroll();
             var now = lfStableHeaderBottom();
             if (now === null || now !== stable) return;
-            var lr = listEl.getBoundingClientRect();
-            var vTop = Math.max(lr.top + 12, landscapeViewportTop());
-            var gap = vTop - lr.top;
+            var eff = lfEffectiveTop();
+            var lr = eff.lr;
+            var vTop = eff.vTop;
             var cards = listEl.querySelectorAll('#resultsList .camping-card');
             if (!cards.length) return;
             var active = listEl.querySelector('#resultsList .sheet-item-active');
@@ -6324,7 +6343,6 @@ function initLandscapeColumn() {
             if (newScroll < 0) newScroll = 0;
             if (maxScroll > 0 && newScroll > maxScroll) newScroll = maxScroll;
             listEl.scrollTop = newScroll;
-            void gap;
         }, 120);
     }
     function lfInitHeaderSync() {
@@ -6402,9 +6420,11 @@ function initLandscapeColumn() {
     });
     window.addEventListener('resize', function () {
         if (!listEl.dataset.lfInit) return;
+        lfResetDocScroll();
         _lfHdrStable = lfStableHeaderBottom();
         lfSyncColumnToHeaderStable();
     });
+    lfResetDocScroll();
 }
 try { initLandscapeColumn(); } catch (e) {}
 
