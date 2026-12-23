@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.224"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.225"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3629,7 +3629,9 @@ window.hideFilterOverlay = function() {
             finalH=floatEl.getBoundingClientRect().height||0; floatEl.classList.remove('is-open'); floatEl.style.visibility='';
         }catch(e){ finalH=0; }
         if(!finalH || finalH<100){ var vh=window.innerHeight||800; finalH=Math.round(vh*0.58); }
-        if(tileCard) try{ tileCard.classList.add('detail-growing'); }catch(e){}
+        var lfDetail=inLandscapeFloat();
+        if(tileCard && !lfDetail) try{ tileCard.classList.add('detail-growing'); }catch(e){}
+        if(lfDetail && tileCard){ try{ tileCard.classList.add('sheet-item-active'); var _mk=(typeof findMarkerById==='function')?findMarkerById(id):null; if(_mk && typeof setSelectedCamping==='function') setSelectedCamping(_mk); }catch(e){} }
         // ---- FIX: synchronous visible open FIRST - Samsung Chrome can stall WAAPI clip-path ----
         // Make sheet visible immediately so user sees progress even if animation errors
         try{
@@ -3652,7 +3654,8 @@ window.hideFilterOverlay = function() {
         var onOpened=function(){
             if(gen!==animGen) return; activeAnim=null;
             try{ floatEl.style.clipPath=''; floatEl.style.transform=''; floatEl.style.opacity=''; floatEl.style.willChange=''; }catch(e){}
-            if(tileCard){ try{ tileCard.style.visibility='hidden'; }catch(e){} }
+            if(tileCard && !lfDetail){ try{ tileCard.style.visibility='hidden'; }catch(e){} }
+            if(lfDetail && tileCard){ try{ tileCard.style.visibility=''; tileCard.classList.remove('detail-growing'); tileCard.classList.add('sheet-item-active'); }catch(e){} }
         };
         if(anim && anim.finished){ anim.finished.then(onOpened).catch(function(){ onOpened(); }); }else{ setTimeout(onOpened,360); }
         return true;
