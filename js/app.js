@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.218"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.219"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3873,6 +3873,36 @@ let isListView = false;
 let isSearching = false;
 logDebug("Map init...");
 const map = L.map('map', { zoomControl: false }).setView([52.1326, 5.2913], 8);
+function landscapeColPadPx() {
+    if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return 0;
+    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--landscape-col-w')) || 380;
+    if (!(v > 0)) return 0;
+    return v;
+}
+function landscapeFitOptions(extra) {
+    var o = Object.assign({}, extra || {});
+    var pad = landscapeColPadPx();
+    if (pad > 0) {
+        o.paddingTopLeft = [50, 50];
+        o.paddingBottomRight = [pad + 50, 50];
+    } else {
+        o.padding = [50, 50];
+    }
+    return o;
+}
+function landscapePanInside(latlng, opts) {
+    var pad = landscapeColPadPx();
+    if (pad <= 0) return;
+    var o = Object.assign({}, opts || {});
+    o.paddingBottomRight = [pad + 12, 12];
+    o.paddingTopLeft = [50, 50];
+    if (o.animate === undefined) o.animate = true;
+    try { map.panInside(latlng, o); } catch (e) {}
+}
+function landscapeSetView(latlng, zoom, opts) {
+    map.setView(latlng, zoom, opts);
+    landscapePanInside(latlng, { animate: !!(opts && opts.animate) });
+}
 const markerCluster = L.markerClusterGroup();
 const top10Layer = L.featureGroup();
 let centerMarker = null;
@@ -4084,7 +4114,7 @@ function renderCampingResults(campings, opts) {
         const viewBounds = getPlaceSearchViewBounds(sLat, sLng);
         window.lastMapBounds = viewBounds;
         if (!isListView) {
-            map.fitBounds(viewBounds, { padding: [50, 50] });
+            map.fitBounds(viewBounds, landscapeFitOptions());
         }
     } else {
         placeSearchMarker(sLat, sLng);
@@ -4214,7 +4244,7 @@ window.closeFavoritesOverlay = function() {
     const isDesktop = isDesktopView();
     if (isDesktop && window.favoriteMapPanned) {
         window.favoriteMapPanned = false;
-        if (window.lastMapBounds) { map.fitBounds(window.lastMapBounds, { padding: [50, 50] }); }
+        if (window.lastMapBounds) { map.fitBounds(window.lastMapBounds, landscapeFitOptions()); }
     }
     if (isDesktop) {
         window.hideFavoritesOverlay();
@@ -4528,7 +4558,7 @@ function applyState(state) {
                 setTimeout(() => {
                     map.invalidateSize();
                     if (window.lastMapBounds) {
-                        map.fitBounds(window.lastMapBounds, { padding: [50, 50] });
+                        map.fitBounds(window.lastMapBounds, landscapeFitOptions());
                     }
                 }, 100);
             }
@@ -6299,7 +6329,7 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) 
             if (mobileSelect && map.getBounds().pad(-0.05).contains(targetLatLng)) {
                 openPopupAfterAnimation();
             } else {
-                map.setView(targetLatLng, targetZoom, { animate: true });
+                landscapeSetView(targetLatLng, targetZoom, { animate: true });
                 openPopupAfterAnimation();
             }
         }
@@ -6333,11 +6363,11 @@ window.focusOnMarker = function(lat, lng, objectId, targetZoom = 16, opts = {}) 
             if (added.length) markerCluster.addLayers(added);
         }
         if (foundMarker && markerLayer === 'top10') {
-            map.setView(targetLatLng, targetZoom, { animate: true });
+            landscapeSetView(targetLatLng, targetZoom, { animate: true });
             openPopupAfterAnimation();
         } else {
             // Marker not found - just pan to coordinates
-            map.setView(targetLatLng, targetZoom);
+            landscapeSetView(targetLatLng, targetZoom);
         }
     }
 
@@ -6613,7 +6643,7 @@ function renderResults(objects, cLat, cLng, opts) {
     // Alleen fitten als de kaart zichtbaar is en we niet op een marker focussen.
     // Op mobiel blijft de kaart altijd zichtbaar, dus ook bij sheet open.
     if ((!isListView || !isDesktopView()) && !window.skipFitBounds) {
-        map.fitBounds(finalBounds, { padding: [50, 50] });
+        map.fitBounds(finalBounds, landscapeFitOptions());
     }
 
     // De rest van de lijst in stukken bouwen, zodat het sheet met de eerste
