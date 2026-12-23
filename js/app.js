@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.226"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.227"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3805,7 +3805,11 @@ window.hideFilterOverlay = function() {
             try{ var _bd=document.getElementById('svr-filter-backdrop'); if(_bd){ _bd.classList.remove('open'); _bd.style.display='none'; _bd.style.opacity=''; _bd.style.transform=''; } }catch(e){}
             if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
             try{
-                if(inLandscapeFloat()){ var lc=qs('list-container'); if(lc && typeof savedScrollPos==='number') lc.scrollTop=savedScrollPos; }
+                if(inLandscapeFloat()){
+                    var keepScroll = window.__lfKeepColumnScroll;
+                    if(keepScroll){ window.__lfKeepColumnScroll = false; }
+                    else { var lc=qs('list-container'); if(lc && typeof savedScrollPos==='number') lc.scrollTop=savedScrollPos; }
+                }
                 else {
                     if(typeof savedScrollPos==='number'){ var l=qs('sheet-list'); if(l){ if(l.scrollWidth>l.clientWidth) l.scrollLeft=savedScrollPos; else l.scrollTop=savedScrollPos; } }
                     if(window.mobileSheet&&window.mobileSheet.restoreState) window.mobileSheet.restoreState(); else if(window.mobileSheet) window.mobileSheet.open('half');
@@ -6213,19 +6217,29 @@ function landscapeFullyVisible(card) {
 function scrollLandscapeCardIntoView(card) {
     var listEl = document.getElementById('list-container');
     if (!card || !listEl) return;
+    var maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+    var cards = listEl.querySelectorAll('#resultsList .camping-card');
+    var idx = -1;
+    for (var i = 0; i < cards.length; i++) { if (cards[i] === card) { idx = i; break; } }
     var target;
-    try {
-        target = listEl.scrollTop + (card.getBoundingClientRect().top - listEl.getBoundingClientRect().top) - 24;
-        if (target < 0 || !isFinite(target)) throw new Error('bad');
-    } catch (e) {
-        target = Math.max(0, card.offsetTop - 24);
+    if (idx >= 0) {
+        var probe = cards[0].getBoundingClientRect();
+        var step = (idx > 0) ? (cards[idx].getBoundingClientRect().top - probe.top) / idx : 0;
+        if (!step || !isFinite(step) || step <= 0) step = 140;
+        var firstTop = probe.top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+        target = Math.round(firstTop + idx * step - 24);
+    } else {
+        target = Math.round(listEl.scrollTop + (card.getBoundingClientRect().top - listEl.getBoundingClientRect().top) - 24);
     }
-    listEl.scrollTop = Math.max(0, target);
+    if (target < 0 || !isFinite(target)) target = 0;
+    if (maxScroll > 0 && target > maxScroll) target = maxScroll;
+    listEl.scrollTop = target;
 }
 
 function selectCampingLandscape(marker, obj) {
     if (!window.isLandscapeFloat || !window.isLandscapeFloat() || !marker) return;
     var id = marker.objId;
+    window.__lfKeepColumnScroll = true;
     try { if (window.mobileDetailFloat && window.mobileDetailFloat.isOpen() && window.mobileDetailFloat.getId() !== id) window.mobileDetailFloat.close({ silentHistory: false }); } catch (e) {}
     var listEl = document.getElementById('list-container');
     var card = document.querySelector('#resultsList .camping-card[data-camping-id="' + id + '"]');
@@ -6307,7 +6321,7 @@ function initLandscapeColumn() {
         function detailIdNow() { try { return (window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) ? window.mobileDetailFloat.getId() : null; } catch (e) { return null; } }
         function closeOpenDetail() {
             var did = detailIdNow();
-            if (did) { try { window.mobileDetailFloat.close({ silentHistory: false }); } catch (e) {} return did; }
+            if (did) { window.__lfKeepColumnScroll = true; try { window.mobileDetailFloat.close({ silentHistory: false }); } catch (e) {} return did; }
             return null;
         }
         if (e.target.closest && e.target.closest('.camping-actions')) return;
