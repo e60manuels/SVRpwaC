@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.227"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.228"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -814,7 +814,7 @@ window.hideFilterOverlay = function() {
     }
     var isDesktop = isDesktopView();
     // Mobile floating sheet path – backdrop-less
-    if(!isDesktop){
+    if(!isDesktop || (window.isLandscapeFloat && window.isLandscapeFloat())){
         try{ if(window.mobileFilterFloat) window.mobileFilterFloat.hideImmediate(); }catch(e){}
         try{ var old=document.getElementById('svr-filter-overlay'); if(old){ old.classList.remove('open'); old.style.transform=''; old.style.transition=''; } }catch(e){}
         try{ var bd=document.getElementById('svr-filter-backdrop'); if(bd){ bd.classList.remove('open'); bd.style.display='none'; bd.style.opacity=''; bd.style.transform=''; } }catch(e){}
@@ -841,7 +841,7 @@ window.hideFilterOverlay = function() {
 
     window.closeFilterOverlay = function() {
         const isDesktop = isDesktopView();
-        if(!isDesktop){
+        if(!isDesktop || (window.isLandscapeFloat && window.isLandscapeFloat())){
             // Mobile floating sheet: close animates, then history.back
             try{ if(window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()){ window.mobileFilterFloat.close({silentHistory:false}); return; } }catch(e){}
             window.hideFilterOverlay();
@@ -1018,8 +1018,9 @@ window.hideFilterOverlay = function() {
         }
     }
 
+    function inLandscapeFloat(){ return !!(window.isLandscapeFloat && window.isLandscapeFloat()); }
     function openFloating(){
-        if(isDesktop()) return false;
+        if(isDesktop() && !inLandscapeFloat()) return false;
         if(!ensureEls()) return false;
         if(isOpen){ renderBody(); return true; }
         cancelAnim(); clearFloatStyles();
@@ -1135,7 +1136,7 @@ window.hideFilterOverlay = function() {
             window.parent.postMessage({ type: 'svr-nav', panel: 'filter', open: true }, '*');
         }
 
-        if (isDesktop) {
+        if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
             const filterEl = document.getElementById('svr-filter-overlay');
             
             // Toggle: als filter al open is, sluit het
@@ -3353,8 +3354,9 @@ window.hideFilterOverlay = function() {
         try{ scrollEl.scrollTop=0; }catch(e){}
     }
 
+    function inLandscapeFloat(){ return !!(window.isLandscapeFloat && window.isLandscapeFloat()); }
     function openFloating(){
-        if(isDesktop()) return false;
+        if(isDesktop() && !inLandscapeFloat()) return false;
         if(!ensureEls()) return false;
         if(isOpen){ renderBody(); return true; }
         cancelAnim(); clearFloatStyles();
@@ -4190,7 +4192,7 @@ window.toggleSVRFavorite = function(id) {
 // Toont de favorietenlijst: desktop = right panel overlay, mobile = floating sheet (shared pattern, no backdrop)
 window.showFavorites = function(withHistory = true) {
     var isDesktop = isDesktopView();
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         const favOverlay = document.getElementById('svr-favorites-overlay');
         const backdrop = document.getElementById('svr-filter-backdrop');
         if (!favOverlay) return;
@@ -4231,7 +4233,7 @@ window.hideFavoritesOverlay = function() {
         window.parent.postMessage({ type: 'svr-nav', panel: 'favorites', open: false }, '*');
     }
     var isDesktop = isDesktopView();
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         var favOverlay = document.getElementById('svr-favorites-overlay');
         var backdrop = document.getElementById('svr-filter-backdrop');
         if (!favOverlay) { if (backdrop){ backdrop.classList.remove('open'); backdrop.style.display='none'; } if (window.syncSharedBackdrop) window.syncSharedBackdrop(); return; }
@@ -4255,11 +4257,11 @@ window.hideFavoritesOverlay = function() {
 
 window.closeFavoritesOverlay = function() {
     const isDesktop = isDesktopView();
-    if (isDesktop && window.favoriteMapPanned) {
+    if (isDesktop && window.favoriteMapPanned && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         window.favoriteMapPanned = false;
         if (window.lastMapBounds) { map.fitBounds(window.lastMapBounds, landscapeFitOptions()); }
     }
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         window.hideFavoritesOverlay();
         const st = history.state;
         if (st && (st.view === 'favorites' || st.view === 'detail')) { history.back(); }
@@ -4279,7 +4281,7 @@ window.openFavoriteDetail = function(id) {
     // On mobile, when opening detail from favorites, replace the favorites history entry with detail
     // so back from detail goes to map, not back to favorites (which caused grey backdrop to reappear after detail swipe).
     // Visual close happens immediately; history entry is replaced.
-    if (!isDesktopView() && history.state && history.state.view === 'favorites') {
+    if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && history.state && history.state.view === 'favorites') {
         try { history.replaceState({ view: 'detail', objectId: id, source: 'favorites' }, "", "#detail/"+id); } catch(e){}
         window.hideFavoritesOverlay();
         setTimeout(function(){ window.showSVRDetailPage(id, 'list'); }, 80);
@@ -4287,7 +4289,7 @@ window.openFavoriteDetail = function(id) {
     }
     window.hideFavoritesOverlay();
     const openDetail = () => window.showSVRDetailPage(id, 'list');
-    if (isDesktopView()) {
+    if (isDesktopView() && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         openDetail();
     } else {
         setTimeout(openDetail, 150);
@@ -4306,7 +4308,7 @@ window.openFavoriteDetail = function(id) {
 //   klapte en de pin-selectie verloren ging.
 window.openFavoriteMap = function(lat, lng, id) {
     const isDesktop = isDesktopView();
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         window.favoriteMapPanned = true;
         if (currentUserLatLng) {
             let favMarker = null;
@@ -4333,27 +4335,32 @@ window.openFavoriteMap = function(lat, lng, id) {
                 try { markerCluster.eachLayer(function(m){ if(m.objId===favId) marker=m; }); } catch(e){}
                 if (!marker) { try { top10Layer.eachLayer(function(m){ if(m.objId===favId) marker=m; }); } catch(e){} }
                 if (marker) {
-                    var card = document.querySelector('#sheet-list .camping-card[data-camping-id="'+favId+'"]');
-                    if (card && window.mobileSheet) {
-                        try { window.mobileSheet.fitHalfToCard && window.mobileSheet.fitHalfToCard(card); } catch(e){}
-                        window.mobileSheet.open('half');
-                        setTimeout(function(){
-                            try { window.mobileSheet.alignCardToTop && window.mobileSheet.alignCardToTop(card); } catch(e){}
-                        }, 200);
-                    } else if (window.mobileSheet) {
-                        window.mobileSheet.open('half');
+                    if (window.isLandscapeFloat && window.isLandscapeFloat()) {
+                        // Landscape: tegel in kolom selecteren + in beeld scrollen, gele pin via selectCampingLandscape
+                        try { selectCampingLandscape(marker, marker.camping||null); } catch(e){}
+                    } else {
+                        var card = document.querySelector('#sheet-list .camping-card[data-camping-id="'+favId+'"]');
+                        if (card && window.mobileSheet) {
+                            try { window.mobileSheet.fitHalfToCard && window.mobileSheet.fitHalfToCard(card); } catch(e){}
+                            window.mobileSheet.open('half');
+                            setTimeout(function(){
+                                try { window.mobileSheet.alignCardToTop && window.mobileSheet.alignCardToTop(card); } catch(e){}
+                            }, 200);
+                        } else if (window.mobileSheet) {
+                            window.mobileSheet.open('half');
+                        }
+                        // Geel pinnen + kaart boven sheet houden
+                        try {
+                            var sc = window.setSelectedCamping || null;
+                            if (typeof sc === 'function') { sc(marker); }
+                            else if (typeof selectCampingOnMobile === 'function') { selectCampingOnMobile(marker, marker.camping||null); }
+                        } catch(e){}
+                        try {
+                            var half = 0;
+                            try { var rv=getComputedStyle(document.documentElement).getPropertyValue('--sheet-half'); half=parseFloat(rv)||176; } catch(_){}
+                            map.panInside(marker.getLatLng(), { paddingBottomRight:[0, half+24], animate:true });
+                        } catch(e){}
                     }
-                    // Geel pinnen + kaart boven sheet houden
-                    try {
-                        var sc = window.setSelectedCamping || null;
-                        if (typeof sc === 'function') { sc(marker); }
-                        else if (typeof selectCampingOnMobile === 'function') { selectCampingOnMobile(marker, marker.camping||null); }
-                    } catch(e){}
-                    try {
-                        var half = 0;
-                        try { var rv=getComputedStyle(document.documentElement).getPropertyValue('--sheet-half'); half=parseFloat(rv)||176; } catch(_){}
-                        map.panInside(marker.getLatLng(), { paddingBottomRight:[0, half+24], animate:true });
-                    } catch(e){}
                 } else {
                     if (window.mobileSheet) window.mobileSheet.open('half');
                 }
@@ -4841,12 +4848,12 @@ window.onpopstate = (e) => {
         window.mobileDetailFloat.close({ silentHistory: true });
         // Fall through to restore sheet state below (list/map branch)
     }
-    if (!isDesktopView() && window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) {
+    if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && window.mobileFavoritesFloat && window.mobileFavoritesFloat.isOpen()) {
         var destIsFav = e.state && e.state.view === 'favorites';
         if (destIsFav) { return; }
         window.mobileFavoritesFloat.close({ silentHistory: true });
     }
-    if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+    if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
         var destIsFilter = e.state && e.state.view === 'filters';
         if (destIsFilter) { return; }
         window.mobileFilterFloat.close({ silentHistory: true });
@@ -4923,7 +4930,7 @@ window.onpopstate = (e) => {
 
     if (e.state) {
         const isDesktopPop = isDesktopView();
-        if (isDesktopPop) {
+        if (isDesktopPop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
             // Op desktop: herstel body-class en sluit panelen indien nodig
             if (!e.state || (e.state.view !== 'detail' && e.state.view !== 'filters' && e.state.view !== 'favorites')) {
                 closeRightPanel();
@@ -4967,7 +4974,7 @@ window.onpopstate = (e) => {
         } else {
             if (filterOverlay && filterOverlay.classList.contains('open')) {
                 window.hideFilterOverlay();
-            } else if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+            } else if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
                 window.mobileFilterFloat.close({ silentHistory: true });
             }
         }
@@ -4990,7 +4997,7 @@ window.onpopstate = (e) => {
                     try { filterOverlay.classList.remove('open'); filterOverlay.style.transform=''; filterOverlay.style.transition=''; } catch(e){}
                 }
                 // backdrop-less for favorites float – only show backdrop for filter overlay path
-                if (isDesktopView()) {
+                if (isDesktopView() && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
                     backdrop.style.display = 'block';
                     favOverlayPop.classList.add('open');
                     backdrop.classList.add('open');
@@ -5092,7 +5099,7 @@ window.onpopstate = (e) => {
         
         if (filterOverlay && filterOverlay.classList.contains('open')) {
             window.hideFilterOverlay();
-        } else if (!isDesktopView() && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
+        } else if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && window.mobileFilterFloat && window.mobileFilterFloat.isOpen && window.mobileFilterFloat.isOpen()) {
             window.mobileFilterFloat.hideImmediate();
         }
 
