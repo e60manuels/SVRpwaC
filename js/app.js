@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.216"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.217"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -5195,9 +5195,16 @@ function closeRightPanel() {
 // Expose voor gebruik in event handlers
 window.closeRightPanel = closeRightPanel;
 
+function syncLandscapeFloatClass() {
+    document.body.classList.toggle('landscape-float', isDesktopView());
+}
+window.syncLandscapeFloatClass = syncLandscapeFloatClass;
+window.isLandscapeFloat = function () { return isDesktopView() && document.body.classList.contains('landscape-float'); };
+
 // Initialiseer desktop layout
 if (isDesktopView()) {
     document.body.classList.add('split-mode');
+    syncLandscapeFloatClass();
     // Forceer schone lei voor panelen
     closeRightPanel();
     // Zorg dat kaart correct geladen wordt
@@ -5211,6 +5218,7 @@ if (isDesktopView()) {
 let lastDesktopMode = isDesktopView();
 function applyViewportMode() {
     const nowDesktop = isDesktopView();
+    syncLandscapeFloatClass();
     if (nowDesktop === lastDesktopMode) return;
     lastDesktopMode = nowDesktop;
 
