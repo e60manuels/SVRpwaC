@@ -1797,16 +1797,14 @@
     body.landscape-float #list-container .camping-card { cursor: pointer; }
 
     body.landscape-float #mobile-detail-sheet.mobile-float-sheet {
-        left: auto !important;
-        right: 12px !important;
+        left: 12px !important;
+        right: auto !important;
         width: calc(var(--landscape-col-w) - 24px) !important;
         top: calc(var(--header-height) + 12px) !important;
         bottom: 12px !important;
         height: auto !important;
         max-height: none !important;
     }
-
-    body.landscape-float.detail-sheet-open .map-actions-stack { display: none !important; }
 
 }
 
