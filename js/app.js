@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.228"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.229"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6283,6 +6283,27 @@ function initLandscapeColumn() {
     if (!listEl || listEl.dataset.lfInit) return;
     listEl.dataset.lfInit = '1';
     var settleTimer = 0;
+    var _lfHdrObs = null;
+    var _lfLastHdrBottom = null;
+    function lfSyncColumnToHeader() {
+        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+        var hdr = document.querySelector('.svr-header');
+        if (!hdr) return;
+        var top = Math.round(hdr.getBoundingClientRect().bottom);
+        if (_lfLastHdrBottom === null) { _lfLastHdrBottom = top; return; }
+        var d = top - _lfLastHdrBottom;
+        _lfLastHdrBottom = top;
+        if (d !== 0) listEl.scrollTop += d;
+    }
+    function lfInitHeaderSync() {
+        if (_lfHdrObs) return;
+        var hdr = document.querySelector('.svr-header');
+        if (!hdr || typeof ResizeObserver === 'undefined') return;
+        _lfHdrObs = new ResizeObserver(function () { lfSyncColumnToHeader(); });
+        _lfHdrObs.observe(hdr);
+        lfSyncColumnToHeader();
+    }
+    lfInitHeaderSync();
     function topCard() {
         if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return null;
         var cards = listEl.querySelectorAll('#resultsList .camping-card');
@@ -6342,6 +6363,9 @@ function initLandscapeColumn() {
         }
         closeOpenDetail();
         activateLandscapeCard(card);
+    });
+    window.addEventListener('resize', function () {
+        if (listEl.dataset.lfInit) lfSyncColumnToHeader();
     });
 }
 try { initLandscapeColumn(); } catch (e) {}
