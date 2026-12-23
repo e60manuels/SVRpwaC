@@ -1785,6 +1785,13 @@
         width: var(--landscape-col-w) !important;
     }
 
+    body.landscape-float #list-container::after {
+        content: "";
+        display: block;
+        height: 100vh;
+    }
+    body.landscape-float #list-container .camping-card { cursor: pointer; }
+
 }
 
 @media (min-width: 1024px) and (orientation: landscape) {

@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.219"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.220"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6073,10 +6073,9 @@ function buildCampingMarker(obj) {
         </div>
     </div>`;
 
-    // Desktop: popup bij marker-tap. Mobiel: geen popup, maar het sheet gaat
-    // naar 'half' met de camping oplicht in de lijst en op de kaart
-    // (Fase 5). De popup zou anders boven het sheet staan.
-    if (isDesktopView()) {
+    if (window.isLandscapeFloat && window.isLandscapeFloat()) {
+        marker.on('click', function () { selectCampingLandscape(marker, obj); });
+    } else if (isDesktopView()) {
         marker.bindPopup(popup);
     } else {
         marker.on('click', function () { selectCampingOnMobile(marker, obj, { fromMarkerTap: true }); });
@@ -6117,6 +6116,8 @@ window.clearSelectedCamping = function () {
     selectedCampingMarker = null;
     const card = document.querySelector('#sheet-list .sheet-item-active');
     if (card) card.classList.remove('sheet-item-active');
+    const lfCard = document.querySelector('#resultsList .sheet-item-active');
+    if (lfCard) lfCard.classList.remove('sheet-item-active');
 };
 
 function sheetHalfHeightPx() {
@@ -6147,6 +6148,13 @@ function setSelectedCamping(marker) {
         selectedCard = sheetList.querySelector('.camping-card[data-camping-id="' + marker.objId + '"]');
         if (selectedCard) selectedCard.classList.add('sheet-item-active');
     }
+    if (window.isLandscapeFloat && window.isLandscapeFloat()) {
+        const rl = document.getElementById('resultsList');
+        if (rl) {
+            const lf = rl.querySelector('.camping-card[data-camping-id="' + marker.objId + '"]');
+            if (lf) { lf.classList.add('sheet-item-active'); if (!selectedCard) selectedCard = lf; }
+        }
+    }
     return selectedCard;
 }
 
@@ -6171,6 +6179,88 @@ window.selectFirstCampingInSheet = function () {
     }
     return true;
 };
+
+function selectCampingLandscape(marker, obj) {
+    if (!window.isLandscapeFloat || !window.isLandscapeFloat() || !marker) return;
+    var id = marker.objId;
+    var listEl = document.getElementById('list-container');
+    var card = document.querySelector('#resultsList .camping-card[data-camping-id="' + id + '"]');
+    window.__lfScrollingToCard = true;
+    setSelectedCamping(marker);
+    if (card && listEl) {
+        try { card.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch (e) {}
+        listEl.scrollTop = Math.max(0, card.offsetTop - 12);
+    }
+    landscapePanInside(marker.getLatLng(), { animate: true });
+    setTimeout(function () { window.__lfScrollingToCard = false; }, 500);
+}
+
+function activateLandscapeCard(card, opts) {
+    if (!card || !window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+    var objectId = card.getAttribute('data-camping-id');
+    if (!objectId) return;
+    if (selectedCampingMarker && selectedCampingMarker.objId === objectId) {
+        card.classList.add('sheet-item-active');
+        return;
+    }
+    var marker = findMarkerById(objectId);
+    if (!marker) {
+        window.clearSelectedCamping();
+        card.classList.add('sheet-item-active');
+        return;
+    }
+    setSelectedCamping(marker);
+    if (!opts || !opts.noPan) landscapePanInside(marker.getLatLng(), { animate: true });
+}
+
+function initLandscapeColumn() {
+    var listEl = document.getElementById('list-container');
+    if (!listEl || listEl.dataset.lfInit) return;
+    listEl.dataset.lfInit = '1';
+    var settleTimer = 0;
+    function topCard() {
+        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return null;
+        var cards = listEl.querySelectorAll('#resultsList .camping-card');
+        if (!cards.length) return null;
+        var base = listEl.getBoundingClientRect().top + 12;
+        for (var i = 0; i < cards.length; i++) {
+            var r = cards[i].getBoundingClientRect();
+            if (r.bottom > base + 8) return cards[i];
+        }
+        return cards[cards.length - 1];
+    }
+    function onSettled() {
+        if (window.__lfScrollingToCard) return;
+        var card = topCard();
+        if (card) activateLandscapeCard(card);
+    }
+    listEl.addEventListener('scroll', function () {
+        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(onSettled, 180);
+    }, { passive: true });
+    if ('onscrollend' in window) {
+        listEl.addEventListener('scrollend', function () {
+            clearTimeout(settleTimer);
+            settleTimer = setTimeout(onSettled, 30);
+        });
+    }
+    listEl.addEventListener('click', function (e) {
+        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+        var card = e.target.closest ? e.target.closest('#resultsList .camping-card') : null;
+        if (!card) return;
+        var interactive = e.target.closest ? e.target.closest('a, button, .camping-name-link, input, select, textarea') : null;
+        if (interactive && interactive.closest && interactive.closest('.camping-actions')) return;
+        if (interactive && interactive.classList && interactive.classList.contains('camping-name-link')) return;
+        if (card.classList.contains('sheet-item-active')) {
+            var id = card.getAttribute('data-camping-id');
+            if (id && typeof window.showSVRDetailPage === 'function') window.showSVRDetailPage(id, 'list');
+            return;
+        }
+        activateLandscapeCard(card);
+    });
+}
+try { initLandscapeColumn(); } catch (e) {}
 
 window.syncMobileSelectionForCard = function (card) {
     if (isDesktopView() || !card) return;
