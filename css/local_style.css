@@ -32,6 +32,8 @@
 
             --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
 
+            --landscape-col-w: 380px;
+
         }
 
 
@@ -1729,6 +1731,59 @@
     /* Camping-cards: desktop optimalisatie */
 
     .camping-card { max-width: none; margin: 0 0 12px 0; }
+
+}
+
+/* Landscape floating column (feature/landscape-floating-tiles) */
+@media (min-width: 1024px) and (orientation: landscape) {
+
+    body.landscape-float #mobile-sheet,
+    body.landscape-float #sheet-backdrop { display: none !important; }
+
+    body.landscape-float #map-container {
+        width: 100% !important;
+        left: 0 !important;
+        right: 0 !important;
+    }
+
+    body.landscape-float #list-container {
+        width: var(--landscape-col-w) !important;
+        left: auto !important;
+        right: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        pointer-events: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 12px !important;
+    }
+
+    body.landscape-float #resultsList { pointer-events: none; }
+    body.landscape-float #resultsList .camping-card { pointer-events: auto; }
+
+    body.landscape-float .svr-top-row .search-container {
+        left: auto !important;
+        right: calc(var(--landscape-col-w) / 2) !important;
+        transform: translateX(50%) !important;
+    }
+
+    body.landscape-float .map-actions-stack {
+        right: calc(var(--landscape-col-w) + 12px) !important;
+    }
+
+    body.landscape-float .leaflet-right .leaflet-control {
+        margin-right: calc(var(--landscape-col-w) + 12px) !important;
+    }
+
+    body.landscape-float .leaflet-right .leaflet-control-zoom {
+        margin-bottom: 60px !important;
+    }
+
+    body.landscape-float #detail-container,
+    body.landscape-float #svr-filter-overlay,
+    body.landscape-float #svr-favorites-overlay {
+        width: var(--landscape-col-w) !important;
+    }
 
 }
 
