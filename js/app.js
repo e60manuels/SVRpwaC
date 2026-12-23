@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.221"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.222"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6180,6 +6180,39 @@ window.selectFirstCampingInSheet = function () {
     return true;
 };
 
+function landscapeViewportTop() {
+    var hdr = document.querySelector('.svr-header');
+    var top = 0;
+    if (hdr) top = Math.max(top, hdr.getBoundingClientRect().bottom);
+    var listEl = document.getElementById('list-container');
+    if (listEl) top = Math.max(top, listEl.getBoundingClientRect().top);
+    return top;
+}
+
+function landscapeFullyVisible(card) {
+    if (!card) return false;
+    var listEl = document.getElementById('list-container');
+    if (!listEl) return false;
+    var lr = listEl.getBoundingClientRect();
+    var r = card.getBoundingClientRect();
+    var vTop = Math.max(lr.top + 12, landscapeViewportTop());
+    var vBottom = Math.min(lr.bottom - 12, window.innerHeight || lr.bottom);
+    return r.top >= vTop - 1 && r.bottom <= vBottom + 1;
+}
+
+function scrollLandscapeCardIntoView(card) {
+    var listEl = document.getElementById('list-container');
+    if (!card || !listEl) return;
+    var target;
+    try {
+        target = listEl.scrollTop + (card.getBoundingClientRect().top - listEl.getBoundingClientRect().top) - 24;
+        if (target < 0 || !isFinite(target)) throw new Error('bad');
+    } catch (e) {
+        target = Math.max(0, card.offsetTop - 24);
+    }
+    listEl.scrollTop = Math.max(0, target);
+}
+
 function selectCampingLandscape(marker, obj) {
     if (!window.isLandscapeFloat || !window.isLandscapeFloat() || !marker) return;
     var id = marker.objId;
@@ -6188,8 +6221,7 @@ function selectCampingLandscape(marker, obj) {
     window.__lfScrollingToCard = true;
     setSelectedCamping(marker);
     if (card && listEl) {
-        try { card.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch (e) {}
-        listEl.scrollTop = Math.max(0, card.offsetTop - 12);
+        scrollLandscapeCardIntoView(card);
     }
     landscapePanInside(marker.getLatLng(), { animate: true });
     setTimeout(function () { window.__lfScrollingToCard = false; }, 500);
@@ -6199,6 +6231,7 @@ function activateLandscapeCard(card, opts) {
     if (!card || !window.isLandscapeFloat || !window.isLandscapeFloat()) return;
     var objectId = card.getAttribute('data-camping-id');
     if (!objectId) return;
+    if (!landscapeFullyVisible(card)) return;
     if (selectedCampingMarker && selectedCampingMarker.objId === objectId) {
         card.classList.add('sheet-item-active');
         return;
@@ -6222,12 +6255,21 @@ function initLandscapeColumn() {
         if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return null;
         var cards = listEl.querySelectorAll('#resultsList .camping-card');
         if (!cards.length) return null;
-        var base = listEl.getBoundingClientRect().top + 12;
+        var vTop = Math.max(listEl.getBoundingClientRect().top + 12, landscapeViewportTop());
+        var vBottom = Math.min(listEl.getBoundingClientRect().bottom - 12, window.innerHeight || 0);
+        var best = null;
         for (var i = 0; i < cards.length; i++) {
             var r = cards[i].getBoundingClientRect();
-            if (r.bottom > base + 8) return cards[i];
+            if (r.top >= vTop - 8 && r.bottom <= vBottom + 8) { best = cards[i]; break; }
+            if (r.bottom > vTop + 8 && (!best || r.top < best.getBoundingClientRect().top)) best = cards[i];
         }
-        return cards[cards.length - 1];
+        if (best && landscapeFullyVisible(best)) return best;
+        if (best) {
+            for (var j = 0; j < cards.length; j++) {
+                if (landscapeFullyVisible(cards[j])) return cards[j];
+            }
+        }
+        return null;
     }
     function onSettled() {
         if (window.__lfScrollingToCard) return;
@@ -6703,7 +6745,12 @@ function renderResults(objects, cLat, cLng, opts) {
             opts && opts.showRelevance ? relevantCampingLabel(allValidForTitle, cLat, cLng, opts.placeName) : plainLabel
         );
         if (shownCount > 0 && !document.body.classList.contains('panel-open')) {
-            if (!isDesktopView()) {
+            if (window.isLandscapeFloat && window.isLandscapeFloat()) {
+                var lfFirst = document.querySelector('#resultsList .camping-card');
+                var lfEl = document.getElementById('list-container');
+                if (lfEl) lfEl.scrollTop = 0;
+                if (lfFirst) activateLandscapeCard(lfFirst, { noPan: true });
+            } else if (!isDesktopView()) {
                 if (favOverrideId) {
                     // Favoriet-KAART flow: selecteer expliciet de favoriet ipv de eerste tegel.
                     // renderResults zelf doet hier geen pin; selectFavAfterRender in openFavoriteMap
