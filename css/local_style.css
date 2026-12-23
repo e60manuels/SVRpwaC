@@ -34,6 +34,10 @@
 
             --landscape-col-w: 380px;
 
+            --tile-h-on: 128px;
+
+            --tile-h-off: 94px;
+
         }
 
 
@@ -3401,5 +3405,150 @@ body.sheet-half #sheet-list .camping-card {
     #sheet-list .camping-card.detail-growing .camping-actions { opacity: 0; transition: opacity .18s ease-out; }
 
     /* Legacy: #favorites-container rules already declared above with #mobile-fav-list alias */
+
+@media (min-width: 1024px) and (orientation: landscape) {
+
+    body.landscape-float #resultsList .camping-card {
+        height: var(--tile-h-off) !important;
+        min-height: var(--tile-h-off) !important;
+        max-height: var(--tile-h-off) !important;
+        margin: 0 0 12px 0;
+        background: #FFF4CC !important;
+        border-radius: 12px !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20), 0 2px 8px rgba(0, 0, 0, 0.12) !important;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+    }
+
+    body.landscape-float.show-thumbnails #resultsList .camping-card {
+        height: var(--tile-h-on) !important;
+        min-height: var(--tile-h-on) !important;
+        max-height: var(--tile-h-on) !important;
+    }
+
+    body.landscape-float #resultsList .camping-card .card-body {
+        flex: 1 1 auto;
+        padding: 7px 12px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "name" "meta";
+        align-content: start;
+        row-gap: 2px;
+    }
+
+    body.landscape-float #resultsList .camping-card .camping-name-link {
+        grid-area: name;
+        min-width: 0;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 25px;
+        line-height: 1.2;
+    }
+
+    body.landscape-float #resultsList .card-meta {
+        grid-area: meta;
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    body.landscape-float #resultsList .card-location {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    body.landscape-float #resultsList .card-distance {
+        white-space: nowrap;
+        flex: 0 0 auto;
+    }
+
+    body.landscape-float #resultsList .card-meta:has(.card-distance)::after {
+        content: "·";
+        order: 2;
+        color: #999;
+        flex: 0 0 auto;
+    }
+
+    body.landscape-float #resultsList .card-distance { order: 3; }
+
+    body.landscape-float.show-thumbnails #resultsList .card-body {
+        grid-template-columns: minmax(0, 1fr) 121px;
+        grid-template-areas: "name thumb" "meta meta";
+        column-gap: 12px;
+        row-gap: 4px;
+        padding-bottom: 5px;
+    }
+
+    body.landscape-float.show-thumbnails #resultsList .card-meta { justify-content: space-between; }
+    body.landscape-float.show-thumbnails #resultsList .card-meta:has(.card-distance)::after { display: none; }
+    body.landscape-float.show-thumbnails #resultsList .camping-card .camping-name-link { align-self: center; }
+
+    body.landscape-float #resultsList .card-body.has-thumb { min-height: 0; }
+    body.landscape-float #resultsList .card-body.has-thumb .camping-name-link,
+    body.landscape-float #resultsList .card-body.has-thumb .card-location,
+    body.landscape-float #resultsList .card-body.has-thumb .card-distance { margin-right: 0; }
+
+    body.landscape-float.show-thumbnails #resultsList .card-thumb {
+        display: block;
+        position: static;
+        grid-area: thumb;
+        width: 121px;
+        height: 68px;
+    }
+
+    body.landscape-float.show-thumbnails #resultsList .card-thumb img.card-thumb-logo {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        object-position: center;
+        padding: 14px 18px;
+        box-sizing: border-box;
+        opacity: 0.55;
+    }
+
+    body.landscape-float.show-thumbnails #resultsList .card-thumb:has(img.card-thumb-logo) {
+        background: transparent;
+        border-radius: 0;
+    }
+
+    body.landscape-float.show-thumbnails #resultsList .card-thumb img:not(.is-loaded):not(.card-thumb-logo) { visibility: hidden; }
+
+    body.landscape-float #resultsList .camping-card .camping-actions { border-radius: 0 0 12px 12px; }
+
+    body.landscape-float #resultsList .sheet-item-active {
+        outline: 2px solid var(--svr-yellow);
+        outline-offset: -2px;
+        border-radius: 12px;
+        overflow: visible;
+        z-index: 1;
+    }
+
+    body.landscape-float #resultsList .camping-card .svr-top-caret {
+        display: none;
+        position: absolute;
+        left: 50%;
+        top: -10px;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+        z-index: 2;
+        border-left: 11px solid transparent;
+        border-right: 11px solid transparent;
+        border-bottom: 10px solid var(--svr-yellow);
+        transform: translateX(-50%);
+        filter: drop-shadow(0 0 0.9px #005B99) drop-shadow(0 1.5px 1.8px rgba(0,0,0,.32));
+    }
+
+    body.landscape-float #resultsList .sheet-item-active .svr-top-caret { display: block; }
+
 }
 
