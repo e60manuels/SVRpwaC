@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.229"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.230"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6228,16 +6228,18 @@ function scrollLandscapeCardIntoView(card) {
     var cards = listEl.querySelectorAll('#resultsList .camping-card');
     var idx = -1;
     for (var i = 0; i < cards.length; i++) { if (cards[i] === card) { idx = i; break; } }
-    var target;
-    if (idx >= 0) {
-        var probe = cards[0].getBoundingClientRect();
-        var step = (idx > 0) ? (cards[idx].getBoundingClientRect().top - probe.top) / idx : 0;
-        if (!step || !isFinite(step) || step <= 0) step = 140;
-        var firstTop = probe.top - listEl.getBoundingClientRect().top + listEl.scrollTop;
-        target = Math.round(firstTop + idx * step - 24);
-    } else {
-        target = Math.round(listEl.scrollTop + (card.getBoundingClientRect().top - listEl.getBoundingClientRect().top) - 24);
+    var lr = listEl.getBoundingClientRect();
+    var vr = card.getBoundingClientRect();
+    var hdrBottom = landscapeViewportTop();
+    var gap = Math.max(12, hdrBottom - lr.top + 12);
+    if (idx >= 0 && idx < cards.length) {
+        var elTop = listEl.scrollTop + (vr.top - lr.top) - gap;
+        if (!isFinite(elTop) || elTop < 0) elTop = 0;
+        if (maxScroll > 0 && elTop > maxScroll) elTop = maxScroll;
+        listEl.scrollTop = elTop;
+        return;
     }
+    var target = Math.round(listEl.scrollTop + (vr.top - lr.top) - gap);
     if (target < 0 || !isFinite(target)) target = 0;
     if (maxScroll > 0 && target > maxScroll) target = maxScroll;
     listEl.scrollTop = target;
@@ -6284,24 +6286,58 @@ function initLandscapeColumn() {
     listEl.dataset.lfInit = '1';
     var settleTimer = 0;
     var _lfHdrObs = null;
-    var _lfLastHdrBottom = null;
-    function lfSyncColumnToHeader() {
-        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+    var _lfHdrStable = null;
+    var _lfHdrTimer = 0;
+    function lfStableHeaderBottom() {
         var hdr = document.querySelector('.svr-header');
-        if (!hdr) return;
-        var top = Math.round(hdr.getBoundingClientRect().bottom);
-        if (_lfLastHdrBottom === null) { _lfLastHdrBottom = top; return; }
-        var d = top - _lfLastHdrBottom;
-        _lfLastHdrBottom = top;
-        if (d !== 0) listEl.scrollTop += d;
+        if (!hdr) return null;
+        return Math.round(hdr.getBoundingClientRect().bottom);
+    }
+    function lfSyncColumnToHeaderStable() {
+        if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+        var stable = _lfHdrStable;
+        if (stable === null) return;
+        clearTimeout(_lfHdrTimer);
+        _lfHdrTimer = setTimeout(function () {
+            if (!window.isLandscapeFloat || !window.isLandscapeFloat()) return;
+            var now = lfStableHeaderBottom();
+            if (now === null || now !== stable) return;
+            var lr = listEl.getBoundingClientRect();
+            var vTop = Math.max(lr.top + 12, landscapeViewportTop());
+            var gap = vTop - lr.top;
+            var cards = listEl.querySelectorAll('#resultsList .camping-card');
+            if (!cards.length) return;
+            var active = listEl.querySelector('#resultsList .sheet-item-active');
+            var targetCard = active;
+            if (!targetCard) {
+                for (var i = 0; i < cards.length; i++) {
+                    var r0 = cards[i].getBoundingClientRect();
+                    if (r0.top >= vTop - 8 && r0.bottom <= lr.bottom - 4) { targetCard = cards[i]; break; }
+                }
+            }
+            if (!targetCard) return;
+            var tr = targetCard.getBoundingClientRect();
+            var d = tr.top - vTop;
+            if (Math.abs(d) <= 2) return;
+            var newScroll = listEl.scrollTop + d;
+            var maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+            if (newScroll < 0) newScroll = 0;
+            if (maxScroll > 0 && newScroll > maxScroll) newScroll = maxScroll;
+            listEl.scrollTop = newScroll;
+            void gap;
+        }, 120);
     }
     function lfInitHeaderSync() {
         if (_lfHdrObs) return;
         var hdr = document.querySelector('.svr-header');
         if (!hdr || typeof ResizeObserver === 'undefined') return;
-        _lfHdrObs = new ResizeObserver(function () { lfSyncColumnToHeader(); });
+        _lfHdrObs = new ResizeObserver(function () {
+            var cur = lfStableHeaderBottom();
+            _lfHdrStable = cur;
+            lfSyncColumnToHeaderStable();
+        });
         _lfHdrObs.observe(hdr);
-        lfSyncColumnToHeader();
+        _lfHdrStable = lfStableHeaderBottom();
     }
     lfInitHeaderSync();
     function topCard() {
@@ -6365,7 +6401,9 @@ function initLandscapeColumn() {
         activateLandscapeCard(card);
     });
     window.addEventListener('resize', function () {
-        if (listEl.dataset.lfInit) lfSyncColumnToHeader();
+        if (!listEl.dataset.lfInit) return;
+        _lfHdrStable = lfStableHeaderBottom();
+        lfSyncColumnToHeaderStable();
     });
 }
 try { initLandscapeColumn(); } catch (e) {}
