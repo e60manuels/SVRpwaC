@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.222"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.223"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -3472,7 +3472,9 @@ window.hideFilterOverlay = function() {
         return false;
     }
     function isDesktop(){ return typeof isDesktopView==='function'?isDesktopView():false; }
+    function inLandscapeFloat(){ return !!(window.isLandscapeFloat && window.isLandscapeFloat()); }
     function getTileCard(id){
+        if(inLandscapeFloat()){ var rl=qs('resultsList'); var rc=rl?rl.querySelector('[data-camping-id="'+id+'"]'):null; if(rc) return rc; }
         var list=qs('sheet-list'); var c=null; if(list) c=list.querySelector('[data-camping-id="'+id+'"]');
         if(c) return c;
         var fav=document.getElementById('favorites-container'); if(fav){
@@ -3591,7 +3593,7 @@ window.hideFilterOverlay = function() {
 
     function openFloating(objectId){
       try{
-        if(isDesktop()) return false;
+        if(isDesktop() && !inLandscapeFloat()) return false;
         if(!ensureEls()) return false;
         if(isOpen && currentId===objectId && !closing) return true;
         closing=false;
@@ -3604,6 +3606,7 @@ window.hideFilterOverlay = function() {
             try{ savedScrollPos = listEl.scrollWidth>listEl.clientWidth ? listEl.scrollLeft : listEl.scrollTop; }catch(e){ savedScrollPos=0; }
             var active=listEl.querySelector('.sheet-item-active'); activeTileId=active?active.getAttribute('data-camping-id'):id;
         }
+        if(inLandscapeFloat()){ var rlEl=qs('list-container'); if(rlEl){ try{ savedScrollPos=rlEl.scrollTop; }catch(e){ savedScrollPos=0; } } }
         if(window.mobileSheet && window.mobileSheet.rememberState) try{ window.mobileSheet.rememberState(); }catch(e){}
         try{ document.body.classList.add('detail-sheet-open'); }catch(e){}
 
@@ -3799,8 +3802,11 @@ window.hideFilterOverlay = function() {
             try{ var _bd=document.getElementById('svr-filter-backdrop'); if(_bd){ _bd.classList.remove('open'); _bd.style.display='none'; _bd.style.opacity=''; _bd.style.transform=''; } }catch(e){}
             if(window.syncSharedBackdrop) try{window.syncSharedBackdrop();}catch(e){}
             try{
-                if(typeof savedScrollPos==='number'){ var l=qs('sheet-list'); if(l){ if(l.scrollWidth>l.clientWidth) l.scrollLeft=savedScrollPos; else l.scrollTop=savedScrollPos; } }
-                if(window.mobileSheet&&window.mobileSheet.restoreState) window.mobileSheet.restoreState(); else if(window.mobileSheet) window.mobileSheet.open('half');
+                if(inLandscapeFloat()){ var lc=qs('list-container'); if(lc && typeof savedScrollPos==='number') lc.scrollTop=savedScrollPos; }
+                else {
+                    if(typeof savedScrollPos==='number'){ var l=qs('sheet-list'); if(l){ if(l.scrollWidth>l.clientWidth) l.scrollLeft=savedScrollPos; else l.scrollTop=savedScrollPos; } }
+                    if(window.mobileSheet&&window.mobileSheet.restoreState) window.mobileSheet.restoreState(); else if(window.mobileSheet) window.mobileSheet.open('half');
+                }
             }catch(e){}
             if(!opts.silentHistory&&history.state&&history.state.view==='detail'){ history.back(); }
             tileRect=null; tileCardRef=null; currentId=null; lastTileMeta=null;
@@ -4665,7 +4671,7 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
     }
 
     // Desktop: Open as panel, Mobile: Open as fullscreen overlay
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         // Verwijder eventuele oude context-klassen (niet meer nodig maar veilig)
         detailOverlay.classList.remove('detail-from-map', 'detail-from-list');
 
@@ -4705,7 +4711,7 @@ window.showSVRDetailPage = function(objectId, source = 'auto') {
     }
 
     // Mobile: use floating bottom-sheet growing from tile (Phase1 container transform)
-    if (!isDesktop) {
+    if (!isDesktop || (window.isLandscapeFloat && window.isLandscapeFloat())) {
         if (window.mobileDetailFloat) {
             if (window.mobileSheet) { window.mobileSheet.rememberState(); }
             if (wasDetailOpen || filtersWereOpen) {
@@ -4768,7 +4774,7 @@ window.handleDetailBack = function() {
     // Remove desktop panel context classes
     detailOverlay.classList.remove('detail-from-map', 'detail-from-list');
 
-    if (isDesktop) {
+    if (isDesktop && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
         closeRightPanel();
         detailOverlay.classList.remove('detail-from-map', 'detail-from-list');
         detailOverlay.style.display = 'none';
@@ -4822,7 +4828,7 @@ window.onpopstate = (e) => {
     const filterOverlay = document.getElementById('svr-filter-overlay');
 
     // ---- Mobiel: detail/fav floating sluiten eerst (back = reverse anim) ----
-    if (!isDesktopView() && window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) {
+    if ((!isDesktopView() || (window.isLandscapeFloat && window.isLandscapeFloat())) && window.mobileDetailFloat && window.mobileDetailFloat.isOpen()) {
         var destIsDetail = e.state && e.state.view === 'detail';
         if (destIsDetail) { return; }
         window.mobileDetailFloat.close({ silentHistory: true });
@@ -5011,7 +5017,7 @@ window.onpopstate = (e) => {
                 if (window.mobileSheet) window.mobileSheet.restoreState();
                 return;
             }
-            if (isDesktopView()) {
+            if (isDesktopView() && !(window.isLandscapeFloat && window.isLandscapeFloat())) {
                 if (window.parent !== window) {
                     window.parent.postMessage({ type: 'svr-nav', panel: 'detail', open: true }, '*');
                 }
@@ -5037,6 +5043,7 @@ window.onpopstate = (e) => {
                 }
                 if (splashScreen) splashScreen.classList.add('hide');
                 window.mobileDetailFloat.open(e.state.objectId);
+                if (window.isLandscapeFloat && window.isLandscapeFloat()) { try{ detailOverlay.style.display=''; detailOverlay.classList.remove('open'); detailSheet.classList.remove('open'); }catch(e){} }
             } else {
                 // Geen floating beschikbaar: oude sheet blijft alleen als allerlaatste terugval
                 if (backdrop) {
