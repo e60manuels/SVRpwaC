@@ -27,8 +27,6 @@ button:focus-visible,a:focus-visible{outline:8px solid #fff}
 #panel .btn,#panel button{box-shadow:0 10px 30px #06122b55}
 #panel .btn{font-size:40px;padding:26px 50px}
 #panel #again{width:104px;height:104px;padding:0;border-radius:50%;background:#FDCC01;color:#06122b;display:flex;align-items:center;justify-content:center}
-#scrub{left:40px;top:120px;width:1000px;z-index:11;background:#06122bee;color:#fff;border-radius:50px;padding:30px 45px;font-size:40px;text-align:center}
-#scrub input{width:100%;height:90px;accent-color:#FDCC01}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="view"><div id="stage">
@@ -43,7 +41,6 @@ button:focus-visible,a:focus-visible{outline:8px solid #fff}
  <svg id="nav" viewBox="0 0 1080 145"><rect id="navbg" width="1080" height="145" fill="#fff"/><g stroke="#555" stroke-width="6" fill="none"><path d="M520 45v55M540 45v55M560 45v55"/><rect x="697" y="47" width="44" height="50" rx="12"/><path d="M910 47l-24 25 24 25"/></g></svg>
  <div id="year">2026</div>
  <div id="count" hidden></div>
- <div id="scrub" hidden><div>Gepauzeerd op <b id="sec"></b> · tik op het beeld om verder te gaan</div><input id="range" type="range" min="0" max="18" step="0.05" aria-label="Tijdstip in de animatie"></div>
  <div id="start" class="ov"><h1>Een wens voor<br>het nieuwe jaar</h1><button>Tik voor middernacht 🎆</button></div>
  <div id="end" class="ov" hidden><div id="panel">
   <h1>2027: het jaar<br>van de SVR-app</h1>
@@ -105,16 +102,11 @@ function draw(t){
  if(t>=T.end){const q=t-T.end;for(let j=0;j<3;j++){const cyc=(q+j*.9)%2.7,n=Math.floor((q+j*.9)/2.7);burst(120+rnd(n*9+j)*840,300+rnd(n*13+j)*1100,cyc/1.5,['#FDCC01','#ff2a1f','#0a8ad6'][j],n*31+j,200);}}
  const E=$('end');E.hidden=t<T.end;E.style.opacity=seg(t,T.end,T.end+1);
 }
-let t0=null,raf,cur=0,paused=false;
+let t0=null,raf,cur=0;
 function loop(now){if(t0===null)t0=now;cur=(now-t0)/1000;draw(cur);raf=requestAnimationFrame(loop);}
-function play(){cancelAnimationFrame(raf);t0=null;paused=false;$('scrub').hidden=true;$('start').hidden=true;if(matchMedia('(prefers-reduced-motion:reduce)').matches){draw(30);return;}raf=requestAnimationFrame(loop);}
+function play(){cancelAnimationFrame(raf);t0=null;$('start').hidden=true;if(matchMedia('(prefers-reduced-motion:reduce)').matches){draw(30);return;}raf=requestAnimationFrame(loop);}
 function full(){const r=document.documentElement;if(!document.fullscreenElement&&r.requestFullscreen)r.requestFullscreen({navigationUI:'hide'}).catch(()=>{});}
 $('start').onclick=$('again').onclick=()=>{full();play();};
-function label(){$('sec').textContent=cur.toFixed(1).replace('.',',')+' s';}
-$('view').addEventListener('click',e=>{if(!$('start').hidden||e.target.closest('#start,#scrub,button,a'))return;
- paused=!paused;$('scrub').hidden=!paused;
- if(paused){cancelAnimationFrame(raf);$('range').value=cur;label();}else{t0=performance.now()-cur*1000;raf=requestAnimationFrame(loop);}});
-$('range').oninput=e=>{cur=+e.target.value;draw(cur);label();};
 window.seek=t=>{cancelAnimationFrame(raf);$('start').hidden=true;draw(t);};
 draw(0);$('start').hidden=false;
 </script></body></html>
