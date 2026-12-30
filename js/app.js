@@ -1,6 +1,6 @@
 // VERSION COUNTER - UPDATE THIS WITH EACH COMMIT FOR VISIBILITY
 // VERSION COUNTER - geef de juiste versie door (config.js overschrijft dit later)
-window.SVR_PWA_VERSION = "1.7.231"; // Increment this number with each commit
+window.SVR_PWA_VERSION = "1.7.232"; // Increment this number with each commit
 
 // In-memory cache voor detail-pagina's (voorkomt herhaalde cross-origin fetch)
 window._detailCache = {};
@@ -6641,7 +6641,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else applyShowThumbnailsClassAtBoot();
 
 function showThumbnailsEnabled() {
-    try { return localStorage.getItem('svrc_show_thumbnails') === '1'; } catch (e) { return false; }
+    try { return localStorage.getItem('svrc_show_thumbnails') !== '0'; } catch (e) { return true; }
 }
 
 function setShowThumbnails(on) {
